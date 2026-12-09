@@ -173,8 +173,8 @@ def souvenir_factuel(res, k, numero_ag=None):
         if res.get("offre_syndic_refusee"):
             t += "La proposition du syndic a été refusée. "
     conc = {c["nom"]: c for c in (res.get("concessions") or []) if isinstance(c, dict)}
-    t += " ; ".join(f"Toi, tu {_attitude(conc.get(n), True)}" if n == moi else f"{n} {_attitude(conc.get(n))}"
-                    for n in noms) + "."
+    t += " ; ".join([f"Toi, tu {_attitude(conc.get(moi), True)}"] +
+                    [f"{n} {_attitude(conc.get(n))}" for n in autres]) + "."
     return t
 
 
@@ -200,12 +200,23 @@ def souvenir_subjectif(client, p, autres, dialogue, factuel):
     return " ".join(mots[:80]) + ("…" if len(mots) > 80 else "")
 
 
+def montants_inventes(subjectif, factuel):
+    """Montants en euros du souvenir subjectif absents du souvenir factuel (à 2 % près) :
+    l'agent a « arrangé » ses souvenirs. Les petits modèles le font malgré la consigne."""
+    if not subjectif:
+        return []
+    from juge import montants
+    vrais = montants(factuel)
+    return [x for x in montants(subjectif) if x >= 5 and not any(abs(x - v) <= max(1.0, 0.02 * v) for v in vrais)]
+
+
 def enregistrer(campagne, numero_ag, scene_id, p, voisins, factuel, subjectif=None):
     os.makedirs(os.path.dirname(CHEMIN), exist_ok=True)
     ligne = {"campagne": campagne, "ag": numero_ag, "scene_id": scene_id,
              "date": datetime.now().isoformat(timespec="seconds"),
              "agent": int(p["id"]), "voisins": [int(v["id"]) for v in voisins],
-             "factuel": factuel, "subjectif": subjectif}
+             "factuel": factuel, "subjectif": subjectif,
+             "montants_inventes": montants_inventes(subjectif, factuel)}
     with _VERROU, open(CHEMIN, "a", encoding="utf-8") as f:
         f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
     return ligne
