@@ -74,7 +74,7 @@ def tableau():
               "reglages_variante", "position_zone", "coherent", "zone_vide", "tour_accord",
               "mal_formees", "accord", "mediateur", "taille", "chiffres", "juge", "concessions",
               "propositions", "hausses", "plafonds", "personnalites", "fuites_marge",
-              "offre_syndic_refusee", "aide_calcul"):
+              "offre_syndic_refusee", "aide_calcul", "connaissance", "memoire", "campagne", "numero_ag"):
         if c not in df.columns:
             df[c] = None
     df["mode"] = df["mode"].fillna("ancien")
@@ -88,6 +88,8 @@ def tableau():
     df["longueur_mots"] = df["controles"].apply(
         lambda c: c.get("longueur_moyenne_mots") if isinstance(c, dict) else None)
     df["mediateur"] = df["mediateur"].fillna(False).astype(bool)
+    df["connaissance"] = df["connaissance"].fillna(0).astype(int)
+    df["memoire"] = df["memoire"].fillna("aucune")
     df["fuite_marge"] = df["fuites_marge"].apply(lambda l: sum(l) > 0 if isinstance(l, list) else None)
     df["methode_ocean"] = df["personnalites"].apply(
         lambda l: l[0].get("methode") if isinstance(l, list) and l and isinstance(l[0], dict) else None)

@@ -55,6 +55,7 @@ if ICI not in sys.path:
     sys.path.insert(0, ICI)
 
 import juge                            # noqa: E402
+import memoire as mem                   # noqa: E402
 import negociation as nego             # noqa: E402
 import personas                        # noqa: E402
 import scene                           # noqa: E402
@@ -351,12 +352,16 @@ def fiche(p):
 def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
                  temperature=0.9, max_tokens=400, sans_reflexion=True, mediateur=True,
                  mode="negociation", config=None, rappel=None, arret=None,
-                 juger=False, modele_juge=None):
+                 juger=False, modele_juge=None, connaissance=False, memoire="aucune", campagne=None,
+                 numero_ag=None):
     """Joue une scène et renvoie le dictionnaire décrit en tête de fichier.
 
     rappel(nom, texte, accord) : appelé après chaque réplique (affichage en direct).
     arret : threading.Event ; s'il est levé, la scène s'interrompt à la réplique suivante.
     juger : faire noter la scène par le juge (un appel de plus au modèle, ou à modele_juge).
+    connaissance : les agents connaissent ce que tout voisin observe des autres (memoire.py).
+    memoire, campagne, numero_ag : souvenirs des assemblées précédentes de la campagne
+      ("aucune", "factuelle" ou "complete") ; les nouveaux s'écrivent avec memoriser().
     """
     t0 = time.perf_counter()
     agents = list(agents)
@@ -377,7 +382,8 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
         "efforts_pct": [e["effort_pct"] for e in ej],
         "backend": backend, "modele": modele or "", "temperature": temperature,
         "max_tokens": max_tokens, "sans_reflexion": sans_reflexion,
-        "tours_max": tours, "mediateur_actif": mediateur,
+        "tours_max": tours, "mediateur_actif": mediateur, "connaissance": int(bool(connaissance)),
+        "memoire": memoire, "campagne": campagne, "numero_ag": numero_ag, "souvenirs_rappeles": None,
         "config": cfg, "config_id": empreinte(cfg),
         "dialogue": [], "zone": None, "zone_taille": None, "zone_vide": None,
         "accord": None, "accord_signale": None, "proposition_finale": None, "option": None,
@@ -404,13 +410,22 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
                    zone_couts=[round(min(nego.cout_annuel(o, R) for o in z)),
                                round(max(nego.cout_annuel(o, R) for o in z))] if z else None)
 
+        if memoire not in mem.MODES_MEMOIRE:
+            raise ValueError(f"Mémoire inconnue : {memoire}")
+        souvenirs = {}
+        if memoire != "aucune" and campagne:
+            rappels = {n: mem.rappeler(campagne, p, [q for q in agents if q is not p])
+                       for n, p in zip(noms, agents)}
+            souvenirs = {n: mem.bloc_souvenirs(r, memoire) for n, r in rappels.items()}
+            res["souvenirs_rappeles"] = {n: [d["scene_id"] for d in r] for n, r in rappels.items()}
         client = ClientLLM(backend, modele, base_url, temperature, max_tokens, sans_reflexion)
         if arret is not None and arret.is_set():
             raise Interrompu("arrêt demandé")
 
         if mode == "negociation":
             dial, infos = nego.jouer_groupe(agents, ej, client, scene.nettoyer, cfg["scenario"], tours,
-                                            mediateur=mediateur, verbeux=False, rappel=suivre, R=R)
+                                            mediateur=mediateur, verbeux=False, rappel=suivre, R=R,
+                                            connaissance=int(bool(connaissance)), souvenirs=souvenirs)
             res["dialogue"] = [list(d) for d in dial]
             option, methode = nego.extraire_accord(client, dial, infos)
             res.update(accord_signale=infos["accord_signale"], accord=option is not None,
@@ -495,3 +510,26 @@ def juger_scene(ligne, df, backend, modele=None, base_url=None, sans_reflexion=T
     R = regles(normaliser_config(cfg))
     chiffres = ligne.get("chiffres") or juge.verifier_chiffres(dial, agents, [enjeux(p, normaliser_config(cfg)) for p in agents], R)
     return {**ev, "chiffres": chiffres, "valide": juge.valide(chiffres, ev)}
+
+def memoriser(res, agents, scene_id, backend="test", modele=None, base_url=None, sans_reflexion=True):
+    """Après une scène d'une campagne : écrit le souvenir de chaque agent (factuel, et subjectif
+    si la mémoire est « complete »). Une scène en erreur ou sans dialogue ne laisse pas de souvenir.
+    Renvoie les souvenirs écrits."""
+    if not res.get("campagne") or res.get("memoire", "aucune") == "aucune":
+        return []
+    if res.get("erreur") or not res.get("dialogue"):
+        return []
+    client = ClientLLM(backend, modele, base_url, 0.7, 300, sans_reflexion)         if res["memoire"] == "complete" else None
+    ecrits = []
+    for k, p in enumerate(agents):
+        autres = [q for q in agents if q is not p]
+        fact = mem.souvenir_factuel(res, k, res.get("numero_ag"))
+        subj = None
+        if client is not None:
+            try:
+                subj = mem.souvenir_subjectif(client, p, autres, res["dialogue"], fact)
+            except (ErreurLLM, ValueError) as e:            # le souvenir factuel suffit
+                subj = None
+                print(f"Souvenir subjectif impossible pour {p['prenom']} : {e}")
+        ecrits.append(mem.enregistrer(res["campagne"], res.get("numero_ag"), scene_id, p, autres, fact, subj))
+    return ecrits

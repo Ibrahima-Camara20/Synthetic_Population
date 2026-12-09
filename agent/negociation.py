@@ -26,6 +26,7 @@ import itertools
 import json
 import re
 
+import memoire
 import personas
 
 # ---------------------------------------------------------------------------
@@ -154,8 +155,11 @@ def _presenter(autres):
     return "; ".join(un(a) for a in autres[:-1]) + " ; et " + un(autres[-1])
 
 
-def consigne(p, autres, e, prof, scenario, commence=False, R=REGLES_DEFAUT):
-    """Prompt système d'un agent. `autres` : la ou les autres personas (une seule = scène à deux)."""
+def consigne(p, autres, e, prof, scenario, commence=False, R=REGLES_DEFAUT, connaissance=0, souvenirs=""):
+    """Prompt système d'un agent. `autres` : la ou les autres personas (une seule = scène à deux).
+    connaissance : 0 = l'agent ne connaît de ses voisins que nom et âge ; 1 = il connaît aussi
+    ce que tout voisin observe (voir memoire.py).
+    souvenirs : bloc de souvenirs des assemblées précédentes (memoire.bloc_souvenirs), ou ""."""
     if isinstance(autres, dict) or hasattr(autres, "keys"):          # compatibilité : un seul interlocuteur
         autres = [autres]
     groupe = len(autres) > 1
@@ -177,7 +181,7 @@ TA FICHE (pour toi seul, ne la récite jamais)
 LA SITUATION
 Lieu : {scenario['lieu']}.
 Tu discutes avec {_presenter(autres)}.
-Le syndic propose quatre postes de travaux. L'assemblée peut les voter un par un, et le
+{memoire.bloc_voisins(p, autres, connaissance)}{souvenirs}Le syndic propose quatre postes de travaux. L'assemblée peut les voter un par un, et le
 paiement peut être étalé sur 1, 2 ou 3 ans (étaler divise la hausse mensuelle d'autant).
 {lignes_couts}
 Tout le projet sur 1 an : {euros(tout)} de plus par mois pour toi.
@@ -376,13 +380,14 @@ def _conclu(dialogue, noms):
 
 
 def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=16, mediateur=True, verbeux=True,
-                 rappel=None, R=REGLES_DEFAUT, aide=True):
+                 rappel=None, R=REGLES_DEFAUT, aide=True, connaissance=0, souvenirs=None):
     """Négociation entre 2 agents ou plus ; le premier commence, puis chacun parle à tour de rôle.
     Renvoie (dialogue, infos) ; dialogue = [(nom, texte, accord_signale)]."""
     profils = [profil(p, e, R) for p, e in zip(agents, enjeux)]
     zone = zone_groupe(agents, profils, R)
     noms = [f"{p['prenom']} {p['nom']}" for p in agents]
-    systemes = {nom: consigne(p, [q for q in agents if q is not p], e, pr, scenario, commence=(k == 0), R=R)
+    systemes = {nom: consigne(p, [q for q in agents if q is not p], e, pr, scenario, commence=(k == 0), R=R,
+                               connaissance=connaissance, souvenirs=(souvenirs or {}).get(nom, ""))
                 for k, (nom, p, e, pr) in enumerate(zip(noms, agents, enjeux, profils))}
     dialogue, tour_syndic = [], None
     notes = {}                                    # aide au calcul, remise après le syndic
