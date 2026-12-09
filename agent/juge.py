@@ -4,12 +4,10 @@ Labo des agents - Le juge
 
 Un accord ne vaut que si la scène est crédible. Deux contrôles :
 
-1. Les CHIFFRES (mécanique, gratuit, toujours fait) : chaque montant en euros cité
-   dans la scène est comparé aux montants réels (hausse mensuelle de chaque option
-   pour chaque agent, coût des postes et des options, budget, revenus, plafonds). Un
-   montant qui ne correspond à aucun d'eux (à 2 % près) est compté comme « inventé ».
-   Les montants réels sont nombreux (surtout entre 10 et 500 €) : ce contrôle repère
-   les chiffres manifestement faux, pas toutes les erreurs ; le juge complète.
+1. Les CHIFFRES (mécanique, gratuit, toujours fait) : chaque montant cité (en chiffres
+   ou en lettres) est comparé aux montants justes QUI ONT UN SENS DANS SA PHRASE : de qui
+   on parle, par mois ou au total, pour quels postes et quel étalement (chiffres.py).
+   Un montant qui ne correspond à aucun d'eux (à 2 % près) est compté comme « inventé ».
 
 2. Le JUGE (un appel au modèle, optionnel) : il lit les fiches et la scène et note
    de 1 à 5 :
@@ -75,8 +73,16 @@ def montants_reels(agents, enjeux, R):
 
 
 def verifier_chiffres(dialogue, agents, enjeux, R):
-    """{"montants": n, "inventes": k, "exemples": [...]} ; on ignore les montants < 5 €
-    et ceux du syndic (calculés par le programme)."""
+    """Contrôle des montants selon le contexte où ils sont cités (voir chiffres.py).
+    {"montants", "inventes", "exemples", "rapportes", "hasard", "methode", "detail"}."""
+    import chiffres
+    return chiffres.verifier(dialogue, agents, enjeux, R)
+
+
+def verifier_chiffres_ancien(dialogue, agents, enjeux, R):
+    """ANCIEN contrôle, sans contexte (gardé pour comparaison) : un montant est accepté s'il
+    correspond à n'importe quel montant juste de la scène. {"montants", "inventes", "exemples"} ;
+    on ignore les montants < 5 € et ceux du syndic (calculés par le programme)."""
     vrais = montants_reels(agents, enjeux, R)
     cites, inventes = 0, []
     for nom, texte, *_ in dialogue:
