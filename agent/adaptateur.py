@@ -362,7 +362,7 @@ def fiche(p):
 # ---------------------------------------------------------------------------
 # Lancer une scène
 # ---------------------------------------------------------------------------
-def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
+def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=30,
                  temperature=0.9, max_tokens=400, sans_reflexion=True, mediateur=True,
                  mode="negociation", config=None, rappel=None, arret=None,
                  juger=False, modele_juge=None, connaissance=False, memoire="aucune", campagne=None,

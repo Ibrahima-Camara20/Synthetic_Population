@@ -409,7 +409,7 @@ def _conclu(dialogue, noms):
             and all(d[2] for d in derniers))
 
 
-def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=16, mediateur=True, verbeux=True,
+def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=30, mediateur=True, verbeux=True,
                  rappel=None, R=REGLES_DEFAUT, aide=True, connaissance=0, souvenirs=None, portrait="marques"):
     """Négociation entre 2 agents ou plus ; le premier commence, puis chacun parle à tour de rôle.
     Renvoie (dialogue, infos) ; dialogue = [(nom, texte, accord_signale)]."""
@@ -474,7 +474,7 @@ def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=16, mediateur
     return dialogue, infos
 
 
-def jouer(a, b, ea, eb, client, nettoyer, scenario, tours=16, mediateur=True, verbeux=True,
+def jouer(a, b, ea, eb, client, nettoyer, scenario, tours=30, mediateur=True, verbeux=True,
           rappel=None, R=REGLES_DEFAUT):
     """Négociation à deux (a commence)."""
     return jouer_groupe([a, b], [ea, eb], client, nettoyer, scenario, tours, mediateur, verbeux, rappel, R)

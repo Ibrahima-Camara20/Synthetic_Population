@@ -112,7 +112,7 @@ def detail_agent(i, ctx):
 
 def lire_reglages(r, base=None):
     """Réglages du modèle et de la scène, validés (base : valeurs par défaut)."""
-    out = dict(base or {"backend": "test", "modele": None, "base_url": None, "tours": 12,
+    out = dict(base or {"backend": "test", "modele": None, "base_url": None, "tours": 30,
                         "temperature": 0.9, "max_tokens": 400, "sans_reflexion": True,
                         "mediateur": True, "mode": "negociation", "taille": 2, "juger": False,
                         "modele_juge": None, "connaissance": False, "portrait": "marques"})

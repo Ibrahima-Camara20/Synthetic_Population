@@ -109,7 +109,7 @@ def main():
     ap.add_argument("--base-url")
     ap.add_argument("--temperature", type=float, default=0.9)
     ap.add_argument("--max-tokens", type=int, default=400)
-    ap.add_argument("--tours", type=int, default=12)
+    ap.add_argument("--tours", type=int, default=30)
     ap.add_argument("--sans-reflexion", action="store_true", default=True)
     ap.add_argument("--groupes", type=int, default=5, help="nombre de groupes tirés")
     ap.add_argument("--ids", help="un groupe imposé, ex. 12,345")

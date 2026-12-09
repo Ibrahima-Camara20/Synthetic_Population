@@ -457,7 +457,7 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
   <div class="champ" style="margin-top:6px"><label for="portrait">Portrait de personnalité</label>
     <select id="portrait" title="Comment la personnalité est décrite dans la fiche de l'agent"><option value="marques">Traits marqués seulement</option><option value="gradue">Les 5 traits, gradués</option><option value="items">5 traits + réponses au questionnaire</option></select></div>
   <label class="case"><input id="juger" type="checkbox">Faire évaluer par le juge</label>
-  <div class="champ" style="margin-top:8px"><label for="tours">Répliques max <span id="v-tours" class="mono"></span></label><input id="tours" type="range" min="4" max="30" step="2" value="16"></div>
+  <div class="champ" style="margin-top:8px"><label for="tours">Répliques max <span id="v-tours" class="mono"></span></label><input id="tours" type="range" min="4" max="60" step="2" value="30"></div>
 
   <div class="titre-section">Modèle</div>
   <div class="champ"><label for="backend">Backend</label>
@@ -1486,7 +1486,7 @@ function dessinerVariantes(){
     <td><select data-k="backend">${opt(["test","ollama","openai","anthropic"].map(x => [x, x]), v.backend)}</select></td>
     <td><input data-k="modele" type="text" value="${esc(v.modele)}" style="width:120px"></td>
     <td><input data-k="temperature" type="number" step="0.1" min="0" max="1.5" value="${v.temperature}"></td>
-    <td><input data-k="tours" type="number" step="2" min="4" max="30" value="${v.tours}"></td>
+    <td><input data-k="tours" type="number" step="2" min="4" max="60" value="${v.tours}"></td>
     <td style="text-align:center"><input data-k="mediateur" type="checkbox" ${v.mediateur ? "checked" : ""}></td>
     <td style="text-align:center"><input data-k="connaissance" type="checkbox" ${v.connaissance ? "checked" : ""}></td>
     <td><select data-k="portrait">${opt([["marques","marqués"],["gradue","gradué"],["items","+ questionnaire"]], v.portrait || "marques")}</select></td>

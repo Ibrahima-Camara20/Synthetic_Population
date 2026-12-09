@@ -219,7 +219,7 @@ def replique_test(p, e, tour, dernier, scenario=SCENARIO):
 # ---------------------------------------------------------------------------
 # Moteur de dialogue
 # ---------------------------------------------------------------------------
-def jouer_scene(a, b, client, tours=12, scenario=SCENARIO, verbeux=True, objectifs=OBJECTIFS,
+def jouer_scene(a, b, client, tours=30, scenario=SCENARIO, verbeux=True, objectifs=OBJECTIFS,
                 rappel=None):
     """a commence (c'est celui qui veut le changement). Renvoie la liste des répliques.
     rappel(nom, texte) est appelé après chaque réplique (affichage en direct dans le labo)."""
@@ -301,7 +301,7 @@ def main():
                     help="longueur maximale d'une réponse (augmenter pour les modèles qui réfléchissent)")
     ap.add_argument("--sans-reflexion", action="store_true",
                     help="demande aux modèles qui réfléchissent (Qwen3…) de répondre directement : plus rapide")
-    ap.add_argument("--tours", type=int, default=12, help="nombre total de répliques")
+    ap.add_argument("--tours", type=int, default=30, help="nombre total de répliques")
     ap.add_argument("--graine", type=int, default=0, help="change la paire choisie")
     ap.add_argument("--ids", help="forcer deux individus, ex. 12,345 (le premier commence)")
     ap.add_argument("--critere", default=CRITERE_ELIGIBILITE,
