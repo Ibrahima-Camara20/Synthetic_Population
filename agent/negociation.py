@@ -4,7 +4,9 @@ Population synthétique - Partie 2 : négocier jusqu'à un terrain d'entente
 
 Pour qu'un compromis soit possible, il faut :
   1. quelque chose à négocier : le projet est découpé en POSTES votables
-     séparément, et le paiement peut être ÉTALÉ sur 1, 2 ou 3 ans ;
+     séparément, et le paiement des postes non urgents peut être ÉTALÉ sur
+     1, 2 ou 3 ans (les réparations urgentes se paient tout de suite, sur 1 an,
+     sauf avec l'ancienne règle paiement.urgent_immediat = False) ;
   2. une marge de manœuvre pour chaque persona, CALCULÉE depuis sa fiche :
      un plafond mensuel (part du revenu), les postes auxquels elle tient
      absolument, ceux qu'elle peut sacrifier ;
@@ -18,7 +20,9 @@ S'ils s'enlisent, le syndic propose un compromis tiré de la zone d'accord.
 Tout dépend de « règles » construites par regles(scenario, marges) :
   - le coût de chaque poste est une part fixe du budget annuel du scénario
     (urgent 4/30, hall 8/30, ascenseur 15/30, visiophone 3/30) ;
-  - les plafonds (en % du revenu) par position sont réglables depuis le labo.
+  - les plafonds (en % du revenu) par position sont réglables depuis le labo ;
+  - la hausse mensuelle d'une option est celle de la PREMIÈRE année (la plus lourde,
+    puisque l'urgent y est payé en entier) : c'est elle qu'on compare au plafond.
 """
 
 import difflib
@@ -45,24 +49,34 @@ ETALEMENTS = [1, 2, 3]       # nombre d'années sur lesquelles on étale le paie
 MARGES = {"contre": 5.0, "partage": 6.0, "pour": 10.0}
 
 
-def regles(scenario=None, marges=None):
-    """Postes (coûts calés sur le budget du scénario) et plafonds par position."""
+def regles(scenario=None, marges=None, urgent_immediat=True):
+    """Postes (coûts calés sur le budget du scénario) et plafonds par position.
+    urgent_immediat : les réparations urgentes se paient sur 1 an, quel que soit l'étalement
+    (False : ancienne règle, tout le projet est étalé ; scènes jouées avant décembre 2026)."""
     scenario = scenario or {}
     budget = float(scenario.get("budget_annuel", 30000))
     urgent = scenario.get("urgent", "fuite au sous-sol, porte du local poubelles")
     postes = {k: {"libelle": LIBELLES[k][0].format(urgent=urgent), "court": LIBELLES[k][1],
                   "cout": round(budget * PARTS[k] / sum(PARTS.values()))} for k in PARTS}
     m = {**MARGES, **{k: float(v) for k, v in (marges or {}).items() if k in MARGES}}
-    return {"postes": postes, "plafond": {k: v / 100 for k, v in m.items()}, "marges_pct": m}
+    return {"postes": postes, "plafond": {k: v / 100 for k, v in m.items()}, "marges_pct": m,
+            "urgent_immediat": bool(urgent_immediat)}
 
 
 REGLES_DEFAUT = regles()
 
 
+def cout_premiere_annee(postes, annees=1, R=REGLES_DEFAUT):
+    """Ce que la copropriété paie la première année : l'urgent en entier (règle urgent_immediat),
+    les autres postes divisés par le nombre d'années d'étalement."""
+    if R.get("urgent_immediat", False):
+        return sum(R["postes"][x]["cout"] / (1 if x == "urgent" else annees) for x in postes)
+    return sum(R["postes"][x]["cout"] for x in postes) / annees
+
+
 def mensuel(p, postes, annees=1, R=REGLES_DEFAUT):
-    """Hausse mensuelle des charges pour la persona p."""
-    cout = sum(R["postes"][x]["cout"] for x in postes)
-    return p["tantiemes"] / 1000 * cout / (12 * annees)
+    """Hausse mensuelle des charges pour la persona p (la première année, la plus lourde)."""
+    return p["tantiemes"] / 1000 * cout_premiere_annee(postes, annees, R) / 12
 
 
 def profil(p, e, R=REGLES_DEFAUT):
@@ -84,11 +98,12 @@ def profil(p, e, R=REGLES_DEFAUT):
 
 
 def options(R=REGLES_DEFAUT):
-    """Toutes les options : un ensemble de postes (toujours avec l'urgent) et un étalement."""
+    """Toutes les options : un ensemble de postes (toujours avec l'urgent) et un étalement.
+    Avec urgent_immediat, l'urgent seul ne s'étale pas : une seule option (urgent, 1 an)."""
     autres = [x for x in R["postes"] if x != "urgent"]
     for k in range(len(autres) + 1):
         for combo in itertools.combinations(autres, k):
-            for n in ETALEMENTS:
+            for n in ([1] if (not combo and R.get("urgent_immediat", False)) else ETALEMENTS):
                 yield (("urgent",) + combo, n)
 
 
@@ -115,8 +130,9 @@ def zone_accord(a, pa, b, pb, R=REGLES_DEFAUT):
 
 
 def cout_annuel(option, R=REGLES_DEFAUT):
-    """Coût du projet par an (toute la copropriété) : l'échelle commune pour comparer les propositions."""
-    return cout_option(option, R) / option[1]
+    """Coût du projet la première année (toute la copropriété) : l'échelle commune pour comparer
+    les propositions."""
+    return cout_premiere_annee(option[0], option[1], R)
 
 
 def position_dans_zone(option, zone, R=REGLES_DEFAUT):
@@ -124,18 +140,28 @@ def position_dans_zone(option, zone, R=REGLES_DEFAUT):
     (avantage « pour »). None si l'option est hors zone ou la zone n'a qu'un coût."""
     if option is None or option not in zone:
         return None
-    couts = [cout_option(o, R) / o[1] for o in zone]          # coût annualisé
+    couts = [cout_annuel(o, R) for o in zone]                 # coût de la première année
     lo, hi = min(couts), max(couts)
     if hi == lo:
         return None
-    return round((cout_option(option, R) / option[1] - lo) / (hi - lo), 3)
+    return round((cout_annuel(option, R) - lo) / (hi - lo), 3)
+
+
+def _liste(noms):
+    return noms[0] if len(noms) == 1 else ", ".join(noms[:-1]) + " et " + noms[-1]
 
 
 def texte_option(option, R=REGLES_DEFAUT):
     postes, n = option
     noms = [R["postes"][x]["court"] for x in postes]
-    liste = noms[0] if len(noms) == 1 else ", ".join(noms[:-1]) + " et " + noms[-1]
-    return f"{liste}, payés sur {n} an{'s' if n > 1 else ''}"
+    if R.get("urgent_immediat", False) and "urgent" in postes:
+        autres = [R["postes"][x]["court"] for x in postes if x != "urgent"]
+        if not autres:
+            return "réparations urgentes seulement, payées tout de suite"
+        if n == 1:
+            return f"{_liste(noms)}, payés sur 1 an"
+        return f"réparations urgentes payées tout de suite, plus {_liste(autres)} avec un paiement étalé sur {n} ans"
+    return f"{_liste(noms)}, payés sur {n} an{'s' if n > 1 else ''}"
 
 
 def euros(x):
@@ -167,6 +193,10 @@ def consigne(p, autres, e, prof, scenario, commence=False, R=REGLES_DEFAUT, conn
         f"- {v['libelle']} : {euros(v['cout'])} au total, soit {euros(mensuel(p, [k], 1, R))} par mois pour toi "
         f"si on paie sur 1 an" for k, v in R["postes"].items())
     tout = mensuel(p, list(R["postes"]), 1, R)
+    etalement = ("Les réparations urgentes se paient tout de suite (sur 1 an). Les autres postes peuvent être\n"
+                 "étalés sur 1, 2 ou 3 ans (étaler divise leur part de la hausse mensuelle d'autant)."
+                 if R.get("urgent_immediat", False) else
+                 "Le paiement peut être étalé sur 1, 2 ou 3 ans (étaler divise la hausse mensuelle d'autant).")
     indisp = ", ".join(R["postes"][x]["court"] for x in prof["indispensables"])
     sacri = ", ".join(R["postes"][x]["court"] for x in prof["sacrifiables"]) or "rien"
     ensemble = "à trois" if len(autres) == 2 else "ensemble"
@@ -181,8 +211,8 @@ TA FICHE (pour toi seul, ne la récite jamais)
 LA SITUATION
 Lieu : {scenario['lieu']}.
 Tu discutes avec {_presenter(autres)}.
-{memoire.bloc_voisins(p, autres, connaissance)}{souvenirs}Le syndic propose quatre postes de travaux. L'assemblée peut les voter un par un, et le
-paiement peut être étalé sur 1, 2 ou 3 ans (étaler divise la hausse mensuelle d'autant).
+{memoire.bloc_voisins(p, autres, connaissance)}{souvenirs}Le syndic propose quatre postes de travaux. L'assemblée peut les voter un par un.
+{etalement}
 {lignes_couts}
 Tout le projet sur 1 an : {euros(tout)} de plus par mois pour toi.
 

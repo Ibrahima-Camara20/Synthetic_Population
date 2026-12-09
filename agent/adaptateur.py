@@ -85,6 +85,7 @@ def config_defaut():
         "objectifs": scene.OBJECTIFS,
         "eligibilite": scene.CRITERE_ELIGIBILITE,
         "marges": nego.MARGES,
+        "paiement": {"urgent_immediat": True},
     })
 
 
@@ -136,7 +137,18 @@ def normaliser_config(config=None):
         if not 0 < v <= 100:
             raise ValueError(f"La marge « {cle} » doit être comprise entre 0 et 100 % du revenu.")
         cfg["marges"][cle] = v
+    v = (recu.get("paiement") or {}).get("urgent_immediat")
+    if v is not None:
+        cfg["paiement"]["urgent_immediat"] = v if isinstance(v, bool) else str(v).lower() in ("true", "1", "on")
     return cfg
+
+
+def config_de_scene(ligne):
+    """La configuration avec laquelle une scène du journal a été jouée. Les scènes antérieures à
+    la règle « urgent payé tout de suite » n'ont pas de clé paiement : ancienne règle."""
+    brut = copy.deepcopy(ligne.get("config") or {})
+    brut.setdefault("paiement", {"urgent_immediat": False})
+    return normaliser_config(brut)
 
 
 def empreinte(cfg):
@@ -146,7 +158,7 @@ def empreinte(cfg):
 
 
 def regles(cfg):
-    return nego.regles(cfg["scenario"], cfg["marges"])
+    return nego.regles(cfg["scenario"], cfg["marges"], (cfg.get("paiement") or {}).get("urgent_immediat", True))
 
 
 def colonnes_info(df):
@@ -508,12 +520,12 @@ def _controles_groupe(repliques, agents):
 def juger_scene(ligne, df, backend, modele=None, base_url=None, sans_reflexion=True):
     """Évalue après coup une scène du journal (avec le modèle donné)."""
     agents = agents_de_scene(df, ligne)
-    cfg = ligne.get("config") or normaliser_config()
+    cfg = config_de_scene(ligne)
     client = ClientLLM(backend, modele, base_url, 0.2, 600, sans_reflexion)
     dial = [d if isinstance(d, (list, tuple)) else [d["locuteur"], d["texte"], False] for d in ligne["dialogue"]]
     ev = juge.juger(client, dial, agents, cfg["scenario"])
-    R = regles(normaliser_config(cfg))
-    chiffres = ligne.get("chiffres") or juge.verifier_chiffres(dial, agents, [enjeux(p, normaliser_config(cfg)) for p in agents], R)
+    R = regles(cfg)
+    chiffres = ligne.get("chiffres") or juge.verifier_chiffres(dial, agents, [enjeux(p, cfg) for p in agents], R)
     return {**ev, "chiffres": chiffres, "valide": juge.valide(chiffres, ev)}
 
 def memoriser(res, agents, scene_id, backend="test", modele=None, base_url=None, sans_reflexion=True):

@@ -65,6 +65,7 @@ def montants_reels(agents, enjeux, R):
         for o in nego.options(R):
             vrais.add(nego.mensuel(p, *o, R))                     # hausse mensuelle de chaque option
             vrais.add(nego.cout_option(o, R) / o[1])              # coût annuel du projet
+            vrais.add(nego.cout_annuel(o, R))                     # coût de la première année
             vrais.add(nego.cout_option(o, R))                     # coût total de l'option
         for k in R["postes"]:
             vrais.add(nego.mensuel(p, [k], 1, R))
