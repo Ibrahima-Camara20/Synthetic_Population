@@ -454,6 +454,8 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
     <select id="taille"><option value="2">Deux agents</option><option value="3">Trois agents (négociation)</option></select></div>
   <label class="case"><input id="mediateur" type="checkbox" checked>Médiateur (syndic)</label>
   <label class="case" title="Chaque agent connaît ce que tout voisin observe des autres : logement, foyer, métier, impression de niveau de vie (jamais le revenu ni la marge)"><input id="connaissance" type="checkbox">Connaissance des voisins</label>
+  <div class="champ" style="margin-top:6px"><label for="portrait">Portrait de personnalité</label>
+    <select id="portrait" title="Comment la personnalité est décrite dans la fiche de l'agent"><option value="marques">Traits marqués seulement</option><option value="gradue">Les 5 traits, gradués</option><option value="items">5 traits + réponses au questionnaire</option></select></div>
   <label class="case"><input id="juger" type="checkbox">Faire évaluer par le juge</label>
   <div class="champ" style="margin-top:8px"><label for="tours">Répliques max <span id="v-tours" class="mono"></span></label><input id="tours" type="range" min="4" max="30" step="2" value="16"></div>
 
@@ -619,7 +621,7 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
         <div class="champ"><label for="ex-rep">Répétitions</label><input id="ex-rep" type="number" value="1" min="1" max="10"></div>
         <div class="champ"><label for="ex-graine">Graine</label><input id="ex-graine" type="number" value="0"></div>
       </div>
-      <div style="overflow:auto"><table class="variantes"><thead><tr><th>Variante</th><th>Mode</th><th>Agents</th><th>Backend</th><th>Modèle</th><th>T°</th><th>Répliques</th><th>Syndic</th><th>Voisins connus</th><th>Marge contre %</th><th>partagé %</th><th>pour %</th><th></th></tr></thead>
+      <div style="overflow:auto"><table class="variantes"><thead><tr><th>Variante</th><th>Mode</th><th>Agents</th><th>Backend</th><th>Modèle</th><th>T°</th><th>Répliques</th><th>Syndic</th><th>Voisins connus</th><th>Portrait</th><th>Marge contre %</th><th>partagé %</th><th>pour %</th><th></th></tr></thead>
         <tbody id="ex-variantes"></tbody></table></div>
       <div class="barre-lancer" style="margin-top:12px">
         <button class="btn" id="ex-ajout">+ Variante</button>
@@ -847,7 +849,7 @@ function montrer(v){
 
 /* ---------- réglages ---------- */
 const DEFAUTS = {ollama:"qwen3.5:4b", openai:"gpt-4o-mini", anthropic:"claude-sonnet-5-5", test:""};
-const CHAMPS = ["mode","taille","backend","modele","base_url","temperature","tours","max_tokens","sans_reflexion","mediateur","connaissance","juger","modele_juge","etiquette"];
+const CHAMPS = ["mode","taille","backend","modele","base_url","temperature","tours","max_tokens","sans_reflexion","mediateur","connaissance","portrait","juger","modele_juge","etiquette"];
 function lireReglages(){ const r = {}; CHAMPS.forEach(c => { const e = $("#"+c); r[c] = e.type === "checkbox" ? e.checked : e.value }); r.taille = +r.taille; return r }
 const TAILLE = () => +$("#taille").value;
 function majReglages(){
@@ -883,6 +885,7 @@ function majProtocole(){
     `${r.tours} répliques au plus`,
     r.mode === "negociation" ? (r.mediateur ? "syndic actif" : "sans syndic") : null,
     r.mode === "negociation" && r.connaissance ? "agents informés de ce que l'on sait de leurs voisins" : null,
+    r.portrait && r.portrait !== "marques" ? (r.portrait === "items" ? "portrait : 5 traits + réponses au questionnaire" : "portrait : 5 traits gradués") : null,
     r.juger ? "scènes évaluées par le juge" : null,
     m ? `marges ${VIRG(m.contre)} / ${VIRG(m.partage)} / ${VIRG(m.pour)} % du revenu` : null,
     r.etiquette ? `essai « ${esc(r.etiquette)} »` : null,
@@ -1468,7 +1471,7 @@ let VARIANTES = [];
 function varianteDepuisReglages(nom){
   const r = lireReglages(), m = lireConfig()?.marges || {};
   return {nom, mode: r.mode, taille: r.taille, backend: r.backend, modele: r.modele, temperature: +r.temperature, tours: +r.tours,
-          mediateur: r.mediateur, connaissance: r.connaissance, marges: {contre: +m.contre, partage: +m.partage, pour: +m.pour}};
+          mediateur: r.mediateur, connaissance: r.connaissance, portrait: r.portrait, marges: {contre: +m.contre, partage: +m.partage, pour: +m.pour}};
 }
 function initVariantes(){
   VARIANTES = memo.lire("variantes", null) || [varianteDepuisReglages("référence"), {...varianteDepuisReglages("sans syndic"), mediateur: false}];
@@ -1486,6 +1489,7 @@ function dessinerVariantes(){
     <td><input data-k="tours" type="number" step="2" min="4" max="30" value="${v.tours}"></td>
     <td style="text-align:center"><input data-k="mediateur" type="checkbox" ${v.mediateur ? "checked" : ""}></td>
     <td style="text-align:center"><input data-k="connaissance" type="checkbox" ${v.connaissance ? "checked" : ""}></td>
+    <td><select data-k="portrait">${opt([["marques","marqués"],["gradue","gradué"],["items","+ questionnaire"]], v.portrait || "marques")}</select></td>
     ${["contre","partage","pour"].map(k => `<td><input data-m="${k}" type="number" step="0.5" min="0.5" value="${v.marges[k]}"></td>`).join("")}
     <td>${VARIANTES.length > 2 ? `<button class="btn" data-suppr="${i}" title="Retirer">×</button>` : ""}</td></tr>`).join("");
   $$("#ex-variantes input, #ex-variantes select").forEach(e => e.addEventListener("input", () => {
@@ -1511,7 +1515,7 @@ $("#ex-go").onclick = async () => {
     mode_agents: $("#ex-tirage").value, graine: +$("#ex-graine").value, ids: choisis, config: lireConfig(),
     reglages: reg, etiquette: reg.etiquette,
     variantes: VARIANTES.map(v => ({nom: v.nom, marges: v.marges,
-      reglages: {mode: v.mode, taille: +(v.taille || 2), backend: v.backend, modele: v.modele, temperature: v.temperature, tours: v.tours, mediateur: v.mediateur, connaissance: !!v.connaissance,
+      reglages: {mode: v.mode, taille: +(v.taille || 2), backend: v.backend, modele: v.modele, temperature: v.temperature, tours: v.tours, mediateur: v.mediateur, connaissance: !!v.connaissance, portrait: v.portrait || "marques",
                  juger: $("#juger").checked, modele_juge: $("#modele_juge").value}}))};
   try {
     const {job} = await api("/api/lancer", corps);
@@ -1542,6 +1546,7 @@ function decrire(rv){
     `T = ${VIRG((+r.temperature).toFixed(1))}`, `${r.tours} répliques`,
     r.mediateur ? "syndic" : "sans syndic",
     r.connaissance ? "voisins connus" : null,
+    r.portrait && r.portrait !== "marques" ? "portrait " + r.portrait : null,
     `marges ${VIRG(m.contre)} / ${VIRG(m.partage)} / ${VIRG(m.pour)} %`].filter(Boolean).join(" · ");
 }
 function interpretation(c){
@@ -1704,7 +1709,7 @@ function nuage(){
 /* ---------- statistiques ---------- */
 const filtres = {modele: [], etiquette: [], serie: [], mode: []};
 let groupe = ["modele_complet"], DERNIER = null;
-const GROUPES = {modele_complet:"modèle", mode:"mode", taille:"agents par scène", valide:"scène valide", temperature:"température", etiquette:"étiquette", tours_max:"répliques max", mediateur_actif:"syndic activé", connaissance:"voisins connus",
+const GROUPES = {modele_complet:"modèle", mode:"mode", taille:"agents par scène", valide:"scène valide", temperature:"température", etiquette:"étiquette", tours_max:"répliques max", mediateur_actif:"syndic activé", connaissance:"voisins connus", portrait:"portrait",
                  serie:"série", experience:"expérience", variante:"variante", scenario_titre:"scénario", config_id:"configuration", mode_agents:"tirage des agents"};
 
 async function chargerStats(){

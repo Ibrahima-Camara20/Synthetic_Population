@@ -56,6 +56,7 @@ if ICI not in sys.path:
 
 import juge                            # noqa: E402
 import memoire as mem                   # noqa: E402
+from portrait import PORTRAITS          # noqa: E402
 import negociation as nego             # noqa: E402
 import personas                        # noqa: E402
 import scene                           # noqa: E402
@@ -353,7 +354,7 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
                  temperature=0.9, max_tokens=400, sans_reflexion=True, mediateur=True,
                  mode="negociation", config=None, rappel=None, arret=None,
                  juger=False, modele_juge=None, connaissance=False, memoire="aucune", campagne=None,
-                 numero_ag=None):
+                 numero_ag=None, portrait="marques"):
     """Joue une scène et renvoie le dictionnaire décrit en tête de fichier.
 
     rappel(nom, texte, accord) : appelé après chaque réplique (affichage en direct).
@@ -362,6 +363,7 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
     connaissance : les agents connaissent ce que tout voisin observe des autres (memoire.py).
     memoire, campagne, numero_ag : souvenirs des assemblées précédentes de la campagne
       ("aucune", "factuelle" ou "complete") ; les nouveaux s'écrivent avec memoriser().
+    portrait : description de la personnalité dans la fiche (marques, gradue, items ; portrait.py).
     """
     t0 = time.perf_counter()
     agents = list(agents)
@@ -383,7 +385,7 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
         "backend": backend, "modele": modele or "", "temperature": temperature,
         "max_tokens": max_tokens, "sans_reflexion": sans_reflexion,
         "tours_max": tours, "mediateur_actif": mediateur, "connaissance": int(bool(connaissance)),
-        "memoire": memoire, "campagne": campagne, "numero_ag": numero_ag, "souvenirs_rappeles": None,
+        "memoire": memoire, "campagne": campagne, "numero_ag": numero_ag, "souvenirs_rappeles": None, "portrait": portrait,
         "config": cfg, "config_id": empreinte(cfg),
         "dialogue": [], "zone": None, "zone_taille": None, "zone_vide": None,
         "accord": None, "accord_signale": None, "proposition_finale": None, "option": None,
@@ -410,6 +412,8 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
                    zone_couts=[round(min(nego.cout_annuel(o, R) for o in z)),
                                round(max(nego.cout_annuel(o, R) for o in z))] if z else None)
 
+        if portrait not in PORTRAITS:
+            raise ValueError(f"Portrait inconnu : {portrait}")
         if memoire not in mem.MODES_MEMOIRE:
             raise ValueError(f"Mémoire inconnue : {memoire}")
         souvenirs = {}
@@ -425,7 +429,8 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
         if mode == "negociation":
             dial, infos = nego.jouer_groupe(agents, ej, client, scene.nettoyer, cfg["scenario"], tours,
                                             mediateur=mediateur, verbeux=False, rappel=suivre, R=R,
-                                            connaissance=int(bool(connaissance)), souvenirs=souvenirs)
+                                            connaissance=int(bool(connaissance)), souvenirs=souvenirs,
+                                            portrait=portrait)
             res["dialogue"] = [list(d) for d in dial]
             option, methode = nego.extraire_accord(client, dial, infos)
             res.update(accord_signale=infos["accord_signale"], accord=option is not None,

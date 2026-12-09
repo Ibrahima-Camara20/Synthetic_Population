@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 import ocean_big5
+import portrait as _portrait
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 TRAITS = ["ouverture", "conscienciosite", "extraversion", "agreabilite", "nevrosisme"]
@@ -215,8 +216,9 @@ def construire_population_agents(fichier_population, graine=0):
     return df
 
 
-def texte_fiche(p):
-    """Fiche lisible, au format des fiches du professeur."""
+def texte_fiche(p, portrait="marques"):
+    """Fiche lisible, au format des fiches du professeur.
+    portrait : façon de décrire la personnalité (voir portrait.py) ; « marques » par défaut."""
     etage = {0: "au rez-de-chaussée", 1: "au 1er étage"}.get(p["etage"], f"au {p['etage']}e étage")
     pieces = f"{p['pieces']} pièce" + ("s" if p["pieces"] > 1 else "")
     zone = {"ville": "en ville", "periurbain": "en périphérie", "rural": "à la campagne"}[p["zone"]]
@@ -243,7 +245,7 @@ def texte_fiche(p):
             + (f"Quote-part : {p['tantiemes']} / 1000\n" if p["logement"] == "proprietaire" else "")
             + (f"Particularités : {p['particularites']}\n"
                if isinstance(p.get("particularites"), str) and p["particularites"] else "")
-            + f"Traits : {traits}")
+            + (f"Traits : {traits}" if portrait == "marques" else _portrait.texte(p, portrait)))
 
 
 def enregistrer(df, chemin, **options):

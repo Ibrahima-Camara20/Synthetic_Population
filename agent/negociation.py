@@ -155,7 +155,7 @@ def _presenter(autres):
     return "; ".join(un(a) for a in autres[:-1]) + " ; et " + un(autres[-1])
 
 
-def consigne(p, autres, e, prof, scenario, commence=False, R=REGLES_DEFAUT, connaissance=0, souvenirs=""):
+def consigne(p, autres, e, prof, scenario, commence=False, R=REGLES_DEFAUT, connaissance=0, souvenirs="", portrait="marques"):
     """Prompt système d'un agent. `autres` : la ou les autres personas (une seule = scène à deux).
     connaissance : 0 = l'agent ne connaît de ses voisins que nom et âge ; 1 = il connaît aussi
     ce que tout voisin observe (voir memoire.py).
@@ -176,7 +176,7 @@ def consigne(p, autres, e, prof, scenario, commence=False, R=REGLES_DEFAUT, conn
     return f"""Tu joues {p['prenom']} {p['nom']} dans une courte scène de théâtre réaliste.
 
 TA FICHE (pour toi seul, ne la récite jamais)
-{personas.texte_fiche(p)}
+{personas.texte_fiche(p, portrait)}
 
 LA SITUATION
 Lieu : {scenario['lieu']}.
@@ -380,14 +380,15 @@ def _conclu(dialogue, noms):
 
 
 def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=16, mediateur=True, verbeux=True,
-                 rappel=None, R=REGLES_DEFAUT, aide=True, connaissance=0, souvenirs=None):
+                 rappel=None, R=REGLES_DEFAUT, aide=True, connaissance=0, souvenirs=None, portrait="marques"):
     """Négociation entre 2 agents ou plus ; le premier commence, puis chacun parle à tour de rôle.
     Renvoie (dialogue, infos) ; dialogue = [(nom, texte, accord_signale)]."""
     profils = [profil(p, e, R) for p, e in zip(agents, enjeux)]
     zone = zone_groupe(agents, profils, R)
     noms = [f"{p['prenom']} {p['nom']}" for p in agents]
     systemes = {nom: consigne(p, [q for q in agents if q is not p], e, pr, scenario, commence=(k == 0), R=R,
-                               connaissance=connaissance, souvenirs=(souvenirs or {}).get(nom, ""))
+                               connaissance=connaissance, souvenirs=(souvenirs or {}).get(nom, ""),
+                               portrait=portrait)
                 for k, (nom, p, e, pr) in enumerate(zip(noms, agents, enjeux, profils))}
     dialogue, tour_syndic = [], None
     notes = {}                                    # aide au calcul, remise après le syndic

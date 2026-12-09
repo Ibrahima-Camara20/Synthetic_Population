@@ -16,7 +16,7 @@ Méthode (estimation à l'aveugle) :
 Lecture des résultats :
   - r de Pearson (avec IC à 95 % par la transformation de Fisher) et rho de
     Spearman, par trait. Un r nettement positif = le trait passe.
-  - « décrit » / « non décrit » : la consigne de l'agent ne décrit en mots que
+  - « décrit » / « non décrit » : avec le portrait « marques », la consigne ne décrit en mots que
     ses 1 à 3 traits marqués (|z| >= 0,6). On regarde séparément si le juge
     perçoit aussi les traits qui ne sont pas décrits.
   - matrice multitrait : un juge qui perçoit vraiment les traits a une
@@ -208,7 +208,7 @@ def tableau(juge=None, min_repliques=1):
             if len(repl) < min_repliques:
                 continue
             r = {"scene_id": s["scene_id"], "juge": e["juge"], "agent": s["ids"][k], "nom": nom,
-                 "methode": perso.get("methode"), "modele_scene": f"{s.get('backend')} {s.get('modele') or ''}".strip(),
+                 "methode": perso.get("methode"), "portrait": s.get("portrait") or "marques", "modele_scene": f"{s.get('backend')} {s.get('modele') or ''}".strip(),
                  "repliques": len(repl), "mots": sum(len(t.split()) for t in repl)}
             for t in TRAITS:
                 r[f"z_{t}"] = perso.get(f"z_{t}")
@@ -240,7 +240,7 @@ def par_agent(df):
     """Moyenne par agent (unités indépendantes) ; la personnalité d'un agent est la même dans
     toutes ses scènes d'une même méthode."""
     cols = [c for c in df.columns if c.startswith(("z_", "score_", "percu_"))] + ["repliques", "mots"]
-    return df.groupby(["juge", "methode", "agent", "nom"], as_index=False)[cols].mean()
+    return df.groupby(["juge", "methode", "portrait", "agent", "nom"], as_index=False)[cols].mean()
 
 
 def analyser(df):
@@ -337,9 +337,9 @@ def main():
     if a.csv:
         df.to_csv(a.csv, index=False, encoding="utf-8")
         print(f"Tableau enregistré : {a.csv}")
-    for (j, m), g in df.groupby(["juge", "methode"]):
+    for (j, m, po), g in df.groupby(["juge", "methode", "portrait"]):
         g = par_agent(g) if a.par_agent else g
-        afficher(analyser(g), f"juge {j}, personnalité {m}{', moyenne par agent' if a.par_agent else ''}")
+        afficher(analyser(g), f"juge {j}, personnalité {m}, portrait {po}{', moyenne par agent' if a.par_agent else ''}")
 
 
 if __name__ == "__main__":

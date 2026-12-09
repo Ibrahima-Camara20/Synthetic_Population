@@ -89,7 +89,7 @@ def lancer(groupes, conds, nb_ag=3, reglages=None, nom="", graine=0, tirage="opp
                                         variante=c["nom"], variante_rang=j, unite=f"{g}-ag{n}",
                                         mode_agents=tirage,
                                         reglages_variante={"reglages": {k: v for k, v in reglages.items()
-                                                                        if k in ("backend", "modele", "temperature", "tours")}
+                                                                        if k in ("backend", "modele", "temperature", "tours", "portrait")}
                                                            | {"memoire": c["memoire"], "connaissance": c["connaissance"]},
                                                            "marges": cfg["marges"]})
                 ad.memoriser(r, agents, ligne["scene_id"], reglages.get("backend", "test"), reglages.get("modele"),
@@ -117,6 +117,7 @@ def main():
     ap.add_argument("--ag", type=int, default=len(SUITE_AG), help="nombre d'AG par campagne")
     ap.add_argument("--memoire", default="aucune,complete", help="conditions de mémoire, séparées par des virgules")
     ap.add_argument("--connaissance", default="0", help="0, 1 ou 0,1")
+    ap.add_argument("--portrait", default="marques", choices=["marques", "gradue", "items"])
     ap.add_argument("--tirage", default="opposes_zone", choices=["opposes_zone", "opposes", "aleatoire"])
     ap.add_argument("--graine", type=int, default=0)
     ap.add_argument("--nom", default="")
@@ -137,7 +138,8 @@ def main():
           f"{len(groupes) * len(conds) * a.ag} scènes.")
     exp = lancer(groupes, conds, a.ag, {"backend": a.backend, "modele": a.modele, "base_url": a.base_url,
                                         "temperature": a.temperature, "max_tokens": a.max_tokens, "tours": a.tours,
-                                        "sans_reflexion": a.sans_reflexion, "etiquette": a.etiquette},
+                                        "sans_reflexion": a.sans_reflexion, "etiquette": a.etiquette,
+                                        "portrait": a.portrait},
                  a.nom, a.graine, a.tirage)
     print(f"Expérience {exp} terminée : voir l'onglet Expériences du labo.")
 
