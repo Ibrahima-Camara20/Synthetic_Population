@@ -21,6 +21,7 @@ Tout dépend de « règles » construites par regles(scenario, marges) :
   - les plafonds (en % du revenu) par position sont réglables depuis le labo.
 """
 
+import difflib
 import itertools
 import json
 import re
@@ -188,12 +189,14 @@ TA MARGE DE NÉGOCIATION (secrète : ne l'annonce pas d'emblée)
 - Tu ne peux pas accepter plus de {euros(prof['plafond'])} de hausse par mois.
 - Tu tiens absolument à : {indisp}.
 - Tu peux renoncer à : {sacri}.
+- Ne dis jamais le montant de ta limite : dis seulement si une proposition est trop chère pour toi.
 
 LE BUT DE CETTE CONVERSATION
 Vous voulez arriver {ensemble} à UNE proposition précise à présenter à l'assemblée générale.
 - Fais des propositions concrètes : quels postes, payés sur combien d'années.
 - Écoute celles des autres et fais des concessions sur ce qui compte moins pour toi.
-- Si une proposition respecte ta marge, accepte-la, même si elle n'est pas idéale.
+- Avant de répondre à une proposition, calcule ce qu'elle te coûte par mois. Si c'est au plus
+  {euros(prof['plafond'])} et qu'elle contient {indisp}, accepte-la, même si elle n'est pas idéale.
 - Refuse ce qui dépasse ta marge, avec ton caractère, et propose autre chose.
 - Quand vous êtes d'accord sur une proposition précise, termine ta réplique par [ACCORD].
   N'écris [ACCORD] que si tu acceptes vraiment la dernière proposition.{regle_groupe}
@@ -201,8 +204,10 @@ Vous voulez arriver {ensemble} à UNE proposition précise à présenter à l'as
 COMMENT JOUER
 - Montre ta personnalité par ta façon de parler et de négocier, ne la décris jamais.
 - Ne te présente pas, n'énumère pas tes caractéristiques, ne dis pas « en tant que… ».
-- Une à trois phrases par réplique, langage oral et naturel. Vous vous vouvoyez.
-- Écris uniquement ta réplique : pas de nom, pas de guillemets, pas de didascalies.
+- Une à trois phrases par réplique (60 mots au plus), langage oral et naturel. Vous vous vouvoyez.
+- Écris uniquement TA réplique : pas de nom, pas de guillemets, pas de didascalies. N'écris jamais
+  les paroles d'un autre personnage et ne répète pas ce qui vient d'être dit.
+- Tu es {p['prenom']} : ne t'adresse jamais à toi-même.
 - Ne dis jamais que tu es une IA ou un personnage.
 {"- C'est toi qui engages la conversation." if commence else ""}"""
 
@@ -216,6 +221,78 @@ def intervention_syndic(agents, option, R=REGLES_DEFAUT, *anciens):
     qui = "ensemble" if len(agents) == 2 else "tous les trois" if len(agents) == 3 else "ensemble"
     return (f"Si je peux me permettre : vous pourriez présenter {qui} {texte_option(option, R)}. "
             f"Cela ferait environ {liste} de plus par mois.")
+
+
+def aide_calcul(p, prof, option, R=REGLES_DEFAUT):
+    """Note privée remise à un agent après la proposition du syndic : ce qu'elle lui coûte, et
+    si elle respecte sa marge. Les petits modèles calculent mal ; sans cette aide, ils refusent
+    des propositions qui respectent pourtant leur marge."""
+    m = mensuel(p, *option, R)
+    ok = acceptable(p, prof, option, R)
+    tient = all(x in option[0] for x in prof["indispensables"])
+    return (f"[Note pour toi seul : la proposition du syndic te coûterait {euros(m)} par mois ; ta limite "
+            f"est {euros(prof['plafond'])}"
+            + ("" if tient else " et elle ne contient pas tout ce à quoi tu tiens")
+            + f". Elle {'RESPECTE' if ok else 'NE RESPECTE PAS'} ta marge. Ne cite pas ces montants.]")
+
+
+# ---------------------------------------------------------------------------
+# Une réplique = les paroles d'UN agent
+# ---------------------------------------------------------------------------
+def _similaire(a, b):
+    a, b = " ".join(a.split()).lower(), " ".join(b.split()).lower()
+    if len(a) < 60 or len(b) < 60:
+        return False
+    return a[:120] == b[:120] or difflib.SequenceMatcher(None, a[:400], b[:400]).ratio() >= 0.85
+
+
+def isoler_replique(texte, nom, noms, precedentes):
+    """Garde uniquement les paroles de `nom` dans ce qu'a produit le modèle.
+
+    Les petits modèles écrivent parfois la suite du dialogue à la place des autres
+    (« … Nadia Bernard : … Lucas Moreau : … »), recopient la réplique précédente, ou
+    s'adressent à eux-mêmes (« Monsieur Lucas, … » dit par Lucas). Renvoie
+    (texte, défauts) ; défauts = {"autres_locuteurs", "recopie", "auto_adresse"} (0 ou 1).
+    """
+    defauts = {"autres_locuteurs": 0, "recopie": 0, "auto_adresse": 0}
+    prenom = nom.split(" ")[0]
+    etiquettes = set(noms) | {n.split(" ")[0] for n in noms} | {SYNDIC, "Syndic", "Le Syndic"}
+    alts = "|".join(re.escape(e) for e in sorted(etiquettes, key=len, reverse=True))
+    marques = list(re.finditer(rf"(?:^|(?<=[\s.!?»”\"]))({alts})\s*:\s*", texte))
+    segments = [(None, texte[:marques[0].start()] if marques else texte)]
+    for k, m in enumerate(marques):
+        fin = marques[k + 1].start() if k + 1 < len(marques) else len(texte)
+        segments.append((m.group(1), texte[m.end():fin]))
+
+    def a_moi(etiquette):
+        return etiquette is None or etiquette in (nom, prenom)
+
+    garde, apres = None, False
+    for etiquette, contenu in segments:
+        c = contenu.strip()
+        if not c:
+            continue
+        if garde is not None:                     # tout ce qui suit sa réplique est de trop
+            if not a_moi(etiquette):
+                defauts["autres_locuteurs"] = 1
+            break
+        if any(_similaire(c, t) for t in precedentes):
+            defauts["recopie"] = 1
+            continue
+        if a_moi(etiquette):
+            garde = c
+        else:
+            defauts["autres_locuteurs"] = 1
+    if garde is None:                             # rien d'exploitable : on garde le début, nettoyé
+        garde = segments[0][1].strip() or texte.strip()
+
+    # « Monsieur Lucas, Madame Nadia, … » dit par Lucas : on retire l'apostrophe
+    m = re.match(r"^((?:(?:Monsieur|Madame|M\.|Mme)\s+[A-ZÉÈ][\w'-]+(?:\s+[A-ZÉÈ][\w'-]+)?\s*,\s*)+)", garde)
+    if m and re.search(rf"\b{re.escape(prenom)}\b", m.group(1)):
+        garde = garde[m.end():].strip()
+        garde = garde[:1].upper() + garde[1:]
+        defauts["auto_adresse"] = 1
+    return " ".join(garde.split()), defauts
 
 
 # ---------------------------------------------------------------------------
@@ -299,7 +376,7 @@ def _conclu(dialogue, noms):
 
 
 def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=16, mediateur=True, verbeux=True,
-                 rappel=None, R=REGLES_DEFAUT):
+                 rappel=None, R=REGLES_DEFAUT, aide=True):
     """Négociation entre 2 agents ou plus ; le premier commence, puis chacun parle à tour de rôle.
     Renvoie (dialogue, infos) ; dialogue = [(nom, texte, accord_signale)]."""
     profils = [profil(p, e, R) for p, e in zip(agents, enjeux)]
@@ -308,6 +385,8 @@ def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=16, mediateur
     systemes = {nom: consigne(p, [q for q in agents if q is not p], e, pr, scenario, commence=(k == 0), R=R)
                 for k, (nom, p, e, pr) in enumerate(zip(noms, agents, enjeux, profils))}
     dialogue, tour_syndic = [], None
+    notes = {}                                    # aide au calcul, remise après le syndic
+    defauts = {"autres_locuteurs": 0, "recopie": 0, "auto_adresse": 0}
 
     def dire(nom, texte, accord):
         dialogue.append((nom, texte, accord))
@@ -325,16 +404,26 @@ def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=16, mediateur
             if mediateur and tour_syndic is None and tour >= moment_syndic and zone:
                 dire(SYNDIC, intervention_syndic(list(agents), zone[0], R), False)
                 tour_syndic = len(dialogue)
+                if aide:
+                    notes = {n: aide_calcul(q, pr, zone[0], R) for n, q, pr in zip(noms, agents, profils)}
             k = tour % len(agents)
             p, nom = agents[k], noms[k]
             msgs = messages_pour(nom, dialogue, debut=(tour == 0), noms_visibles=len(agents) > 2)
+            if nom in notes:
+                if msgs[-1]["role"] != "user":
+                    msgs.append({"role": "user", "content": ""})
+                msgs[-1]["content"] += "\n\n" + notes[nom]
             if tour >= tours - len(agents):
                 msgs[-1]["content"] += ("\n\n[Indication : la conversation doit se conclure. Si vous êtes "
                                         "d'accord sur une proposition précise, dis-le et termine par [ACCORD] ; "
                                         "sinon, constate le désaccord.]")
             brut = client.repondre(systemes[nom], msgs)
-            accord = bool(BALISE.search(brut))
-            texte = nettoyer(BALISE.sub("", brut), [q["prenom"] for q in agents])
+            texte = nettoyer(brut, [q["prenom"] for q in agents])
+            texte, d = isoler_replique(texte, nom, noms, [t for _, t, _ in dialogue])
+            for k2, v in d.items():
+                defauts[k2] += v
+            accord = bool(BALISE.search(texte))           # [ACCORD] dans SA réplique seulement
+            texte = " ".join(BALISE.sub("", texte).split())
             dire(nom, texte, accord)
             if _conclu(dialogue, noms):
                 break
@@ -342,7 +431,8 @@ def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=16, mediateur
     conclu = _conclu(dialogue, noms)
     infos = {"profils": profils, "zone": zone, "accord_signale": conclu,
              "syndic": tour_syndic is not None, "tour_syndic": tour_syndic,
-             "tour_accord": len(dialogue) if conclu else None, "consignes": systemes}
+             "tour_accord": len(dialogue) if conclu else None, "consignes": systemes,
+             "defauts": defauts, "aide_calcul": bool(aide and mediateur)}
     if len(agents) == 2:                                      # noms historiques (bilan, ancien code)
         infos["profil_a"], infos["profil_b"] = profils
     return dialogue, infos

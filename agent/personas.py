@@ -3,10 +3,9 @@ Population synthétique - Partie 2 : des individus aux personas
 ==============================================================
 
 1. Décoder chaque individu de la population (A0..A11) grâce à attributs.json.
-2. Tirer un profil de personnalité OCEAN pour chacun (tirage encadré, cours
-   diapositives 22 à 26) : la personnalité n'est pas optimisée avec le
-   solveur, elle est tirée après coup, avec un lien faible avec l'âge et le
-   sexe et une forte diversité à l'intérieur de chaque groupe.
+2. Donner à chacun une personnalité OCEAN : celle d'un VRAI répondant de la
+   base Open Psychometrics BIG5, apparié sur la nationalité, l'âge et le sexe
+   (voir ocean_big5.py).
 3. Construire une fiche de persona au format du professeur : nom, âge,
    situation, revenu, logement, traits décrits par des comportements.
 
@@ -20,36 +19,10 @@ import sys
 import numpy as np
 import pandas as pd
 
+import ocean_big5
+
 ICI = os.path.dirname(os.path.abspath(__file__))
 TRAITS = ["ouverture", "conscienciosite", "extraversion", "agreabilite", "nevrosisme"]
-
-# ---------------------------------------------------------------------------
-# Personnalité : paramètres du tirage (HYPOTHÈSES, ordres de grandeur)
-# ---------------------------------------------------------------------------
-# Corrélations entre traits (scores standardisés), valeurs modérées proches de
-# celles rapportées dans la littérature sur le Big Five. À remplacer par les
-# corrélations d'une vraie enquête par panel si on en dispose.
-CORRELATIONS = np.array([
-    #  O      C      E      A      N
-    [1.00,  0.10,  0.25,  0.10, -0.10],   # O
-    [0.10,  1.00,  0.15,  0.25, -0.30],   # C
-    [0.25,  0.15,  1.00,  0.15, -0.25],   # E
-    [0.10,  0.25,  0.15,  1.00, -0.25],   # A
-    [-0.10, -0.30, -0.25, -0.25, 1.00],   # N
-])
-
-# Décalages de moyenne, en écarts-types. Ils sont volontairement petits : le
-# cours insiste sur le lien FAIBLE entre sociodémographie et personnalité.
-DECALAGE_AGE = {
-    "18-29": np.array([+0.10, -0.20, +0.05, -0.10, +0.10]),
-    "30-59": np.array([0.00, 0.00, 0.00, 0.00, 0.00]),
-    "60+":   np.array([-0.15, +0.25, -0.05, +0.25, -0.20]),
-}
-DECALAGE_SEXE = {
-    "homme":       np.array([0.00, -0.05, -0.05, -0.15, -0.15]),
-    "femme":       np.array([0.00, +0.05, +0.05, +0.15, +0.15]),
-    "non precise": np.zeros(5),
-}
 
 # Traduction en comportements, pour un niveau nettement haut ou bas.
 COMPORTEMENTS = {
@@ -158,21 +131,6 @@ def decoder(P, corr):
     return pd.DataFrame(colonnes)
 
 
-def tirer_ocean(df, rng):
-    """Tirage encadré : moyenne légèrement décalée selon âge et sexe,
-    corrélations entre traits, variance individuelle forte (écart-type 1)."""
-    L = np.linalg.cholesky(CORRELATIONS)
-    z = rng.standard_normal((len(df), 5)) @ L.T
-    decal = np.array([DECALAGE_AGE[a] + DECALAGE_SEXE[s] for a, s in zip(df["age"], df["sexe"])])
-    z = z + decal
-    # Score sur l'échelle du BFI (1 à 5), centrée sur 3
-    score = np.clip(3 + 0.7 * z, 1, 5)
-    for k, t in enumerate(TRAITS):
-        df[f"z_{t}"] = z[:, k].round(2)
-        df[t] = score[:, k].round(2)
-    return df
-
-
 def traits_marques(ligne, maximum=3):
     """Les traits les plus marqués, traduits en comportements."""
     zs = [(abs(ligne[f"z_{t}"]), t, "haut" if ligne[f"z_{t}"] > 0 else "bas") for t in TRAITS]
@@ -247,7 +205,10 @@ def construire_population_agents(fichier_population, graine=0):
     P = np.loadtxt(fichier_population, delimiter=",", skiprows=1, dtype=int)
     df = decoder(P, charger_correspondance())
     df.insert(0, "id", range(1, len(df) + 1))
-    df = tirer_ocean(df, rng)
+    # Tirage conservé uniquement pour que les fiches (noms, revenus, logements)
+    # restent identiques à celles des scènes déjà jouées.
+    rng.standard_normal((len(df), 5))
+    df = ocean_big5.ocean_depuis_base(df, np.random.default_rng([graine, 5]))
     fiches = pd.DataFrame([construire_fiche(l, rng) for _, l in df.iterrows()])
     df = pd.concat([df, fiches], axis=1)
     df["traits"] = [" ; ".join(traits_marques(l)) for _, l in df.iterrows()]
@@ -294,7 +255,7 @@ def enregistrer(df, chemin, **options):
                  "ouvert dans Excel. Fermez-le, puis relancez la commande.")
 
 
-POPULATION_FINALE = os.path.join(ICI, "..", "population_finale.csv")
+POPULATION_FINALE = os.path.normpath(os.path.join(ICI, "..", "resultats", "population_finale.csv"))
 
 
 def generer_fichiers(src=POPULATION_FINALE, afficher=True):
@@ -336,6 +297,8 @@ def est_a_jour(chemin_agents, src=POPULATION_FINALE):
     agents = pd.read_csv(chemin_agents)
     if len(agents) != len(attendu) or not set(attendu.columns) <= set(agents.columns):
         return False
+    if "ocean_donneur" not in agents.columns:
+        return False                      # fichier produit par l'ancienne méthode (tirage)
     return all((agents[c].astype(str).values == attendu[c].astype(str).values).all()
                for c in attendu.columns)
 
@@ -343,6 +306,8 @@ def est_a_jour(chemin_agents, src=POPULATION_FINALE):
 if __name__ == "__main__":
     src = sys.argv[1] if len(sys.argv) > 1 else POPULATION_FINALE
     df = generer_fichiers(src)
+    print()
+    ocean_big5.bilan(df)
     print("\nMoyennes OCEAN par tranche d'âge (échelle 1 à 5) :")
     print(df.groupby("age")[TRAITS].mean().round(2))
     print("\nExemple de fiche :\n")

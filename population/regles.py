@@ -23,7 +23,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 
 
 def trouver_fichier():
-    for dossier in ("agent", "agents", "."):
+    for dossier in (os.path.join("..", "agent"), "agent", "agents", "."):
         chemin = os.path.join(ICI, dossier, "attributs.json")
         if os.path.exists(chemin):
             return chemin

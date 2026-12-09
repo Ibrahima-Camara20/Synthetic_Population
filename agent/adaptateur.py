@@ -151,7 +151,7 @@ def colonnes_info(df):
     """Colonnes utilisables dans le critère d'éligibilité, avec leurs valeurs possibles."""
     info = {}
     for c in df.columns:
-        if c.startswith("z_"):
+        if c.startswith("z_") or c == "ocean_donneur":
             continue
         if pd.api.types.is_numeric_dtype(df[c]):
             info[c] = None                       # nombre
@@ -177,6 +177,38 @@ def charger_population():
 
 def agent(df, i):
     return df[df["id"] == int(i)].iloc[0]
+
+
+TRAITS_OCEAN = ["ouverture", "conscienciosite", "extraversion", "agreabilite", "nevrosisme"]
+
+
+def personnalite(p):
+    """La personnalité d'un agent telle qu'elle est jouée, pour l'enregistrer avec la scène :
+    les analyses et le juge doivent utiliser CELLE-CI, même si la population change ensuite."""
+    d = {"methode": "big5" if "ocean_donneur" in p.index else "tirage"}
+    for t in TRAITS_OCEAN:
+        d[t] = float(p[t])
+        d[f"z_{t}"] = float(p[f"z_{t}"])
+    d["traits"] = p.get("traits") or ""
+    for c in ("ocean_source", "ocean_pays", "ocean_age", "ocean_sexe", "ocean_donneur"):
+        if c in p.index and pd.notna(p[c]):
+            d[c] = p[c].item() if hasattr(p[c], "item") else p[c]
+    return d
+
+
+def agents_de_scene(df, ligne):
+    """Les agents d'une scène du journal, avec la personnalité qu'ils avaient PENDANT la scène
+    (si le journal la contient), et non celle de la population actuelle."""
+    agents = []
+    for k, i in enumerate(ligne["ids"]):
+        p = agent(df, i).copy()
+        stock = (ligne.get("personnalites") or [None] * len(ligne["ids"]))[k]
+        if isinstance(stock, dict):
+            for c, v in stock.items():
+                if c != "methode":
+                    p[c] = v
+        agents.append(p)
+    return agents
 
 
 def enjeux(p, cfg=None):
@@ -340,6 +372,7 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
     ej = [enjeux(p, cfg) for p in agents]
     res = {
         "ids": [int(p["id"]) for p in agents], "noms": noms, "mode": mode, "taille": len(agents),
+        "personnalites": [personnalite(p) for p in agents],
         "positions": [e["position"] for e in ej],
         "efforts_pct": [e["effort_pct"] for e in ej],
         "backend": backend, "modele": modele or "", "temperature": temperature,
@@ -354,6 +387,7 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
         "chiffres": None, "juge": None, "valide": None,
         "mediateur": False, "tour_syndic": None, "tour_accord": None, "consignes": None,
         "controles": {}, "mal_formees": 0, "duree_s": 0.0, "erreur": None,
+        "fuites_marge": None, "offre_syndic_refusee": None, "aide_calcul": None,
     }
 
     def suivre(nom, texte, accord=False):
@@ -382,7 +416,13 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
             res.update(accord_signale=infos["accord_signale"], accord=option is not None,
                        mediateur=infos["syndic"], tour_syndic=infos["tour_syndic"],
                        tour_accord=infos["tour_accord"], consignes=infos["consignes"],
-                       methode_extraction=methode)
+                       methode_extraction=methode, aide_calcul=infos.get("aide_calcul"))
+            # Le syndic propose une option de la zone, acceptable par tous : pas d'accord = refus à tort
+            res["offre_syndic_refusee"] = (option is None) if infos["syndic"] else None
+            # Agent qui annonce sa limite secrète (montant cité à 2 % près)
+            res["fuites_marge"] = [sum(1 for n, t, _ in dial if n == nom and any(
+                abs(x - pr["plafond"]) <= max(1.0, 0.02 * pr["plafond"]) for x in juge.montants(t)))
+                for nom, pr in zip(noms, profils)]
             if option is not None:
                 par_agent = [bool(nego.acceptable(p, pr, option, R)) for p, pr in zip(agents, profils)]
                 res.update(option={"postes": list(option[0]), "etalement_ans": option[1]},
@@ -411,7 +451,11 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=12,
             res["controles"] = scene.verifier(repliques, agents[0], agents[1])
         elif repliques:
             res["controles"] = _controles_groupe(repliques, agents)
-        res["mal_formees"] = sum(res["controles"].get(k, 0) for k in ("codes_attributs", "en_tant_que", "mentions_ia"))
+        if mode == "negociation":
+            res["controles"].update(infos.get("defauts", {}))
+        res["mal_formees"] = sum(res["controles"].get(k, 0) for k in
+                                 ("codes_attributs", "en_tant_que", "mentions_ia",
+                                  "autres_locuteurs", "recopie", "auto_adresse"))
         res["chiffres"] = juge.verifier_chiffres(res["dialogue"], agents, ej, R)
         if juger and res["dialogue"]:
             try:
@@ -443,7 +487,7 @@ def _controles_groupe(repliques, agents):
 
 def juger_scene(ligne, df, backend, modele=None, base_url=None, sans_reflexion=True):
     """Évalue après coup une scène du journal (avec le modèle donné)."""
-    agents = [agent(df, i) for i in ligne["ids"]]
+    agents = agents_de_scene(df, ligne)
     cfg = ligne.get("config") or normaliser_config()
     client = ClientLLM(backend, modele, base_url, 0.2, 600, sans_reflexion)
     dial = [d if isinstance(d, (list, tuple)) else [d["locuteur"], d["texte"], False] for d in ligne["dialogue"]]

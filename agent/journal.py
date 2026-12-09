@@ -73,7 +73,8 @@ def tableau():
     for c in ("config", "config_id", "mode_agents", "mode", "experience", "variante", "unite",
               "reglages_variante", "position_zone", "coherent", "zone_vide", "tour_accord",
               "mal_formees", "accord", "mediateur", "taille", "chiffres", "juge", "concessions",
-              "propositions", "hausses", "plafonds"):
+              "propositions", "hausses", "plafonds", "personnalites", "fuites_marge",
+              "offre_syndic_refusee", "aide_calcul"):
         if c not in df.columns:
             df[c] = None
     df["mode"] = df["mode"].fillna("ancien")
@@ -81,11 +82,15 @@ def tableau():
     df["repliques"] = df["dialogue"].apply(len)
     df["mal_formees"] = df.apply(
         lambda r: r["mal_formees"] if pd.notna(r["mal_formees"]) else
-        sum((r["controles"] or {}).get(k, 0) for k in ("codes_attributs", "en_tant_que", "mentions_ia"))
+        sum((r["controles"] or {}).get(k, 0) for k in ("codes_attributs", "en_tant_que", "mentions_ia",
+                                                         "autres_locuteurs", "recopie", "auto_adresse"))
         if isinstance(r["controles"], dict) else 0, axis=1).astype(int)
     df["longueur_mots"] = df["controles"].apply(
         lambda c: c.get("longueur_moyenne_mots") if isinstance(c, dict) else None)
     df["mediateur"] = df["mediateur"].fillna(False).astype(bool)
+    df["fuite_marge"] = df["fuites_marge"].apply(lambda l: sum(l) > 0 if isinstance(l, list) else None)
+    df["methode_ocean"] = df["personnalites"].apply(
+        lambda l: l[0].get("methode") if isinstance(l, list) and l and isinstance(l[0], dict) else None)
     df["modele_complet"] = (df["backend"] + " " + df["modele"].fillna("")).str.strip()
     df["scenario_titre"] = df["config"].apply(
         lambda c: (c.get("scenario") or {}).get("titre", "") if isinstance(c, dict) else "")

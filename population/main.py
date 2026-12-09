@@ -22,15 +22,16 @@ Usage :
 import argparse
 import contextlib
 import io
+import os
 import time
 import numpy as np
 
-from etapes_1_2 import charger_contraintes, calculer_bornes, verifier_population, K
+from etapes_1_2 import (charger_contraintes, calculer_bornes, verifier_population, K,
+                        FICHIER, RESULTATS)
 from glouton import preparer, glouton, population_exacte
 from deduplication import dedupliquer, reconstruire
 import regles as rg
 
-FICHIER = "/mnt/user-data/uploads/constraint_cells.csv"
 # Maximum de personas distinctes prouvé par solveur_reference.py
 OPTIMUM_SANS_REGLES = 331
 OPTIMUM_AVEC_REGLES = 330      # avec les 3 règles de attributs.json
@@ -127,9 +128,11 @@ def main():
         print(f"  Part de l'optimum     : {r['personas_distinctes']} / {optimum} "
               f"= {100 * r['personas_distinctes'] / optimum:.0f} %")
     print(f"  Temps total           : {time.perf_counter() - t_total:.1f} s")
-    np.savetxt("population_finale.csv", P, fmt="%d", delimiter=",",
+    os.makedirs(RESULTATS, exist_ok=True)
+    sortie = os.path.join(RESULTATS, "population_finale.csv")
+    np.savetxt(sortie, P, fmt="%d", delimiter=",",
                header=",".join(f"A{i}" for i in range(K)), comments="")
-    print("Sauvegardé : population_finale.csv")
+    print(f"Sauvegardé : {sortie}")
 
 
 if __name__ == "__main__":

@@ -491,6 +491,7 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
       <select id="f-revenu"><option value="">Revenu : tous</option><option value="modeste">modeste</option><option value="moyen">moyen</option><option value="aise">aisé</option></select>
       <select id="f-age"><option value="">Âge : tous</option><option>18-29</option><option>30-59</option><option>60+</option></select>
       <select id="f-pos"><option value="">Position : toutes</option><option>pour</option><option>contre</option><option value="partage">partagé</option></select>
+      <select id="f-ocean"><option value="">Personnalité : toutes origines</option><option value="France">répondant français</option><option value="UE">répondant UE</option><option value="hors UE">répondant hors UE</option><option value="monde">reste du monde</option></select>
     </div>
     <div class="repartition" id="pop-rep"></div>
     <figure class="fig" data-type="tableau">
@@ -501,8 +502,9 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
       <tbody id="pop-corps"></tbody>
     </table></div>
       <div class="fig-notes"><p class="fig-note" id="pop-note"></p>
-        <p class="fig-note"><b>Source :</b> population synthétique de 500 individus reconstruite à partir des 729 cellules marginales, enrichie d'un profil de personnalité tiré au sort.</p></div>
+        <p class="fig-note"><b>Source :</b> population synthétique de 500 individus reconstruite à partir des 729 cellules marginales ; chaque agent reçoit la personnalité (questionnaire IPIP-50) d'un vrai répondant de la base BIG5 d'Open Psychometrics, apparié sur la nationalité, l'âge et le sexe.</p></div>
     </figure>
+    <div id="pop-ocean"></div>
   </section>
 
   <!-- ======================= SCÉNARIO ======================= -->
@@ -995,10 +997,37 @@ majFile();
 /* ---------- population ---------- */
 let popVue = "elig";
 $$("#pop-seg button").forEach(b => b.onclick = () => { $$("#pop-seg button").forEach(x => x.classList.toggle("actif", x === b)); popVue = b.dataset.v; dessinerPopulation() });
-["#f-texte","#f-revenu","#f-age","#f-pos"].forEach(s => $(s).addEventListener("input", dessinerPopulation));
+["#f-texte","#f-revenu","#f-age","#f-pos","#f-ocean"].forEach(s => $(s).addEventListener("input", dessinerPopulation));
 
 function ocean(a){
-  return `<div class="ocean">${["ouverture","conscienciosite","extraversion","agreabilite","nevrosisme"].map(t => `<i style="height:${Math.max(2,(a[t]-1)/4*18)}px" title="${t} ${a[t]}"></i>`).join("")}</div>`;
+  return `<div class="ocean" title="${esc(origineOcean(a, true))}">${["ouverture","conscienciosite","extraversion","agreabilite","nevrosisme"].map(t => `<i style="height:${Math.max(2,(a[t]-1)/4*18)}px" title="${t} ${a[t]}"></i>`).join("")}</div>`;
+}
+/* Origine de la personnalité : le vrai répondant de la base BIG5 dont l'agent a reçu les réponses. */
+const NOM_PAYS = (() => { try { return new Intl.DisplayNames(["fr"], {type: "region"}) } catch { return null } })();
+function pays(code){ try { return (NOM_PAYS && /^[A-Z]{2}$/.test(code || "") && NOM_PAYS.of(code)) || code || "pays inconnu" } catch { return code } }
+function groupeOcean(a){ const s = a.ocean_source || ""; return s.startsWith("France") ? "France" : s.startsWith("UE") ? "UE" : s.startsWith("hors UE") ? "hors UE" : s ? "monde" : "" }
+function origineOcean(a, court){
+  if (!a.ocean_pays) return "";
+  const f = a.ocean_sexe === "femme";
+  const qui = `${f ? "une répondante réelle" : "un répondant réel"} de ${a.ocean_age} ans, ${pays(a.ocean_pays)}`;
+  return court ? `Personnalité : ${qui}` : `Personnalité de ${qui} (base BIG5 ; appariement : ${a.ocean_source}).`;
+}
+function dessinerOrigineOcean(){
+  if (!POP.some(a => a.ocean_source)) { $("#pop-ocean").innerHTML = ""; return }
+  const nats = [["francaise", "Française"], ["etrangere UE", "Étrangère (UE)"], ["etrangere hors UE", "Étrangère (hors UE)"]];
+  const cols = [["France", "France"], ["UE", "Autre pays de l'UE"], ["hors UE", "Hors UE"], ["monde", "Reste du monde (complément)"]];
+  const n = (nat, g) => POP.filter(a => a.nationalite === nat && (!g || groupeOcean(a) === g)).length;
+  const lignes = nats.map(([v, nom]) => `<tr><th>${nom}</th>${cols.map(([g]) => `<td class="mono">${n(v, g) || "—"}</td>`).join("")}<td class="mono"><b>${n(v)}</b></td></tr>`).join("");
+  const tot = `<tr><th>Ensemble</th>${cols.map(([g]) => `<td class="mono">${POP.filter(a => groupeOcean(a) === g).length}</td>`).join("")}<td class="mono"><b>${POP.length}</b></td></tr>`;
+  const fr = POP.filter(a => a.ocean_pays === "FR").length;
+  const ecarts = POP.filter(a => a.ocean_age != null).map(a => Math.abs(a.ocean_age - a.age_annees)).sort((x, y) => x - y);
+  const med = ecarts.length ? ecarts[Math.floor(ecarts.length / 2)] : 0;
+  $("#pop-ocean").innerHTML = fig("tableau", "Origine des personnalités, selon la nationalité de l'agent",
+    `<div class="tableau-wrap"><table><thead><tr><th>Nationalité de l'agent</th>${cols.map(([, t]) => `<th>${t}</th>`).join("")}<th>Total</th></tr></thead>
+      <tbody>${lignes}${tot}</tbody></table></div>`,
+    lecture(`sur les ${n("francaise")} agents français, ${n("francaise", "France")} ont la personnalité d'un répondant français : les ${fr} Français de la base sont tous utilisés. Les autres reçoivent celle d'un répondant d'un autre pays de l'UE, puis du reste du monde quand l'UE ne suffit pas (surtout chez les 60 ans et plus). Écart d'âge médian entre l'agent et son répondant : ${med} ans.`),
+    champ("les 500 agents ; chaque répondant n'est utilisé qu'une fois."),
+    "<b>Source :</b> base BIG5 d'Open Psychometrics (questionnaire IPIP-50, environ 15 600 adultes, collecte vers 2012).");
 }
 let tri = {col: "id", sens: 1};
 const ORDRE_POS = {pour: 0, partage: 1, contre: 2, "": 3};
@@ -1020,12 +1049,14 @@ function dessinerRepartition(l){
     <div class="leg">${parts.map(x => `<span style="--c:${x.c}">${x.k} ${x.nom}</span>`).join("")}</div>` : "";
 }
 function dessinerPopulation(){
-  const t = $("#f-texte").value.toLowerCase(), rv = $("#f-revenu").value, ag = $("#f-age").value, ps = $("#f-pos").value;
+  const t = $("#f-texte").value.toLowerCase(), rv = $("#f-revenu").value, ag = $("#f-age").value, ps = $("#f-pos").value, oc = $("#f-ocean").value;
   const l = POP.filter(a => (popVue === "tous" || a.eligible) && (!rv || a.revenu === rv) && (!ag || a.age === ag) && (!ps || a.position === ps)
+     && (!oc || groupeOcean(a) === oc)
      && (!t || `${a.prenom} ${a.nom} ${a.situation}`.toLowerCase().includes(t)));
   l.sort((x, y) => { const a = cleTri(x), b = cleTri(y); return (a < b ? -1 : a > b ? 1 : 0) * tri.sens });
   $$("#pop-tete th[data-tri]").forEach(th => th.className = th.dataset.tri === tri.col ? (tri.sens > 0 ? "asc" : "desc") : "");
   dessinerRepartition(l);
+  dessinerOrigineOcean();
   $("#pop-resume").textContent = `${l.length} agents affichés sur ${POP.length}`;
   $("#pop-note").innerHTML = lecture(`un agent est « éligible » s'il satisfait le critère fixé dans le Scénario ; sa position et son effort sont calculés à partir de sa quote-part et de son revenu. ${l.length} agent(s) affiché(s) sur ${POP.length}.`);
   $("#pop-corps").innerHTML = l.map(a => `<tr data-id="${a.id}" class="${choisis.includes(a.id)?"choisi":""}">
@@ -1048,6 +1079,7 @@ async function ouvrirFiche(id){
     <h2 style="font-size:22px;margin-top:2px">${esc(d.nom)}</h2>
     ${a.position ? `<div style="margin-top:8px"><span class="pastille ${a.position}">${POS[a.position]}</span></div>` : ""}
     <pre class="fiche">${esc(d.fiche)}</pre>
+    ${a.ocean_pays ? `<p style="font-size:13px;color:var(--encre2);margin:-4px 0 14px">${esc(origineOcean(a))}</p>` : ""}
     ${e ? `<h3 style="font-size:17px;margin-bottom:8px">Enjeux</h3><dl class="kv">
       <dt>Part des travaux</dt><dd class="mono">${e.part_annuelle} € / an · ${e.mensuel} € / mois</dd>
       <dt>Effort</dt><dd class="mono">${e.effort_pct} % du revenu</dd>
@@ -1104,6 +1136,7 @@ async function dessinerChoix(){
       <div class="profil">${[["ouverture","Ouverture"],["conscienciosite","Rigueur"],["extraversion","Extraversion"],["agreabilite","Agréabilité"],["nevrosisme","Anxiété"]]
         .map(([k, t]) => `<div title="${t} : ${a[k]} / 5">${t}<b><i style="width:${(a[k] - 1) / 4 * 100}%"></i></b></div>`).join("")}</div>
       ${a.traits ? `<div class="traits">${esc(a.traits)}</div>` : ""}
+      ${a.ocean_pays ? `<div class="traits" style="font-size:12px;margin-top:6px">${esc(origineOcean(a, true))}</div>` : ""}
     </div>`}).join("") || `<div class="carte vide" style="grid-column:1/-1">Ajoute ${TAILLE() === 3 ? "trois" : "deux"} agents, ou tire un groupe automatique.</div>`;
 
   majModeAgents();
@@ -1224,6 +1257,13 @@ document.addEventListener("click", e => {
     lire(cadre, +j.closest(".replique").dataset.k, true);
   }
 });
+function defautsForme(r){
+  const c = r.controles || {}, l = [];
+  if (c.autres_locuteurs) l.push(`${c.autres_locuteurs} réplique(s) où l'agent parlait à la place des autres (coupée)`);
+  if (c.recopie) l.push(`${c.recopie} recopie(s) de la réplique précédente (retirée)`);
+  if (c.auto_adresse) l.push(`${c.auto_adresse} fois l'agent s'adressait à lui-même (retiré)`);
+  return l.length ? " : " + l.join(", ") : "";
+}
 function verdict(r){
   if (r.erreur) return `<div class="bandeau alerte" style="margin-top:16px">${esc(r.erreur)}</div>`;
   if (r.mode !== "negociation") return `<div class="verdict">
@@ -1247,7 +1287,9 @@ function verdict(r){
     ${r.proposition_finale ? `<div class="bandeau info" style="margin:12px 0 0;display:block"><b>Proposition retenue :</b> ${esc(r.proposition_finale)}
       <span style="opacity:.7;font-size:12px">(extraite par ${{secretaire:"le secrétaire de séance", mots_cles:"mots-clés", script:"le script de test"}[r.methode_extraction] || "—"})</span></div>
       ${jauges ? `<div class="carte" style="padding:14px 18px;margin-top:10px">${jauges}<div class="aide" style="margin-top:8px">Zone verte : ce que l'agent peut accepter ; trait : la hausse retenue.</div></div>` : ""}` : ""}
-    <div class="aide" style="margin-top:6px">Zone d'accord : ${r.zone_taille ?? "—"} option(s) · ${r.duree_s} s · ${r.mal_formees ?? 0} défaut(s) de forme</div>
+    <div class="aide" style="margin-top:6px">Zone d'accord : ${r.zone_taille ?? "—"} option(s) · ${r.duree_s} s · ${r.mal_formees ?? 0} défaut(s) de forme${defautsForme(r)}</div>
+    ${r.offre_syndic_refusee ? `<div class="bandeau alerte" style="margin-top:8px">La proposition du syndic respectait la marge de chacun, mais elle n'a pas été acceptée.</div>` : ""}
+    ${(r.fuites_marge || []).some(x => x) ? `<div class="bandeau alerte" style="margin-top:8px">Limite secrète annoncée par : ${r.noms.filter((n, i) => r.fuites_marge[i]).map(esc).join(", ")}.</div>` : ""}
     ${trajectoire(r)}${credibilite(r)}`;
 }
 
@@ -1687,6 +1729,8 @@ async function chargerStats(){
       ${kpi("Sans syndic", pct(m.sans_mediateur?.p), icTexte(m.sans_mediateur))}
       ${kpi("Accord / zone vide", pct(m.accord_zone_vide?.p), m.accord_zone_vide ? `${icTexte(m.accord_zone_vide)} · cible 0 %` : "aucune scène à zone vide")}
       ${kpi("Accords valides", pct(m.accords_valides?.p), m.accords_valides ? `${icTexte(m.accords_valides)} · scène crédible` : "aucun accord")}
+      ${kpi("Offre acceptable refusée", pct(m.offre_refusee?.p), m.offre_refusee ? `${icTexte(m.offre_refusee)} · cible 0 %` : "aucune scène avec syndic depuis ce contrôle")}
+      ${kpi("Fuite de marge", pct(m.fuite_marge?.p), m.fuite_marge ? `${icTexte(m.fuite_marge)} · un agent annonce sa limite` : "aucune scène depuis ce contrôle")}
       ${kpi("Note du juge", m.note_fidelite ? m.note_fidelite.moy.toFixed(1) + " / 5" : "—", m.scenes_jugees ? `fidélité moyenne sur ${m.scenes_jugees} scène(s) jugée(s)${m.note_coherence ? `, cohérence ${m.note_coherence.moy.toFixed(1)}` : ""}` : "active le juge dans la barre latérale")}
     </div>
     <h3 class="sec">Comparer les scènes</h3>

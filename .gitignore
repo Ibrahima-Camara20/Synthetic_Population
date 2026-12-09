@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 agent/scenes/
 .env
+# Données brutes BIG5 (licence à vérifier ; à télécharger, voir agent/ocean_big5.py)
+donnees/ocean_big5/BIG5/
+donnees/ocean_big5/BIG5.zip

@@ -49,7 +49,8 @@ PAGE = os.path.join(ICI, "labo.html")
 COLONNES = ["id", "prenom", "nom", "age_annees", "age", "sexe_fiche", "situation", "foyer_txt",
             "revenu", "revenu_mensuel", "logement", "zone", "tantiemes", "etage", "pieces",
             "ouverture", "conscienciosite", "extraversion", "agreabilite", "nevrosisme",
-            "traits", "particularites"]
+            "traits", "particularites", "nationalite",
+            "ocean_source", "ocean_pays", "ocean_age", "ocean_sexe"]
 
 TIRAGES = ("memes", "optimisees", "opposes_zone", "opposes", "aleatoire")
 REGLAGES = {"backend": str, "modele": str, "base_url": str, "tours": int, "temperature": float,
@@ -412,7 +413,7 @@ def audio_replique(scene_id, k):
     k = int(k)
     if not 0 <= k < len(rep):
         raise ValueError("Numéro de réplique invalide.")
-    personas = {f"{p['prenom']} {p['nom']}": p for p in (ad.agent(DF, i) for i in s["ids"])}
+    personas = {f"{p['prenom']} {p['nom']}": p for p in ad.agents_de_scene(DF, s)}
     sortie = chemin_audio(scene_id, k)
     verrou = _VERROUS_AUDIO.setdefault(sortie, threading.Lock())   # pas deux synthèses de la même réplique
     with verrou:

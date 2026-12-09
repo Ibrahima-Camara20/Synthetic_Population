@@ -23,15 +23,16 @@ import sys
 import time
 import contextlib
 import io
+import os
 import numpy as np
 from ortools.sat.python import cp_model
 
-from etapes_1_2 import charger_contraintes, calculer_bornes, verifier_population, K
+from etapes_1_2 import (charger_contraintes, calculer_bornes, verifier_population, K,
+                        FICHIER, RESULTATS)
 from glouton import preparer
 from deduplication import PUISSANCES
 import regles as rg
 
-FICHIER = "/mnt/user-data/uploads/constraint_cells.csv"
 
 
 def main(secondes=600.0, depart=None):
@@ -77,9 +78,11 @@ def main(secondes=600.0, depart=None):
 
     pop = np.repeat(np.arange(len(X)), [s.Value(v) for v in n])
     verifier_population(X[pop], tables)
-    np.savetxt("population_solveur.csv", X[pop], fmt="%d", delimiter=",",
+    os.makedirs(RESULTATS, exist_ok=True)
+    sortie = os.path.join(RESULTATS, "population_solveur.csv")
+    np.savetxt(sortie, X[pop], fmt="%d", delimiter=",",
                header=",".join(f"A{i}" for i in range(K)), comments="")
-    print("Sauvegardé : population_solveur.csv")
+    print(f"Sauvegardé : {sortie}")
 
 
 if __name__ == "__main__":

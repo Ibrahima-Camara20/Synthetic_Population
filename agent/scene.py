@@ -3,7 +3,7 @@ Population synthétique - Partie 2 : scène automatique entre deux agents
 =======================================================================
 
 1. On part de la population d'agents (population_agents.csv, produite par
-   personas.py) : profil sociodémographique exact + personnalité OCEAN tirée.
+   personas.py) : profil sociodémographique exact + personnalité OCEAN d'un vrai répondant (base BIG5).
 2. On applique un scénario (ici : la hausse des charges d'une copropriété).
    Les enjeux de chaque persona sont CALCULÉS à partir de sa fiche : sa part
    des travaux (quote-part x budget) et le poids de cette part dans son revenu.

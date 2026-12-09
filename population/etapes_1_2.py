@@ -9,6 +9,7 @@ Usage :
     python etapes_1_2.py [constraint_cells.csv] [constraint_scopes.csv]
 """
 
+import os
 import sys
 import itertools
 import numpy as np
@@ -17,6 +18,14 @@ import pandas as pd
 K = 12          # nombre d'attributs A0..A11
 D = 3           # nombre de valeurs par attribut v0, v1, v2
 N = 500         # taille de la population
+
+# Chemins calculés depuis l'emplacement de ce fichier : le script se lance
+# depuis la racine du projet comme depuis le dossier population/.
+RACINE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+DONNEES = os.path.join(RACINE, "donnees")
+RESULTATS = os.path.join(RACINE, "resultats")
+FICHIER = os.path.join(DONNEES, "constraint_cells.csv")
+FICHIER_SCOPES = os.path.join(DONNEES, "constraint_scopes.csv")
 
 
 # =============================================================================
@@ -258,8 +267,8 @@ def tests_verificateur(tables, rng):
 # =============================================================================
 
 if __name__ == "__main__":
-    f_cells = sys.argv[1] if len(sys.argv) > 1 else "/mnt/user-data/uploads/constraint_cells.csv"
-    f_scopes = sys.argv[2] if len(sys.argv) > 2 else "/mnt/user-data/uploads/constraint_scopes.csv"
+    f_cells = sys.argv[1] if len(sys.argv) > 1 else FICHIER
+    f_scopes = sys.argv[2] if len(sys.argv) > 2 else FICHIER_SCOPES
 
     print("=== ÉTAPE 1 : chargement et vérificateur ===")
     tables = charger_contraintes(f_cells, f_scopes)
@@ -273,5 +282,6 @@ if __name__ == "__main__":
     sortie = pd.DataFrame(Xa, columns=[f"A{i}" for i in range(K)])
     sortie["u_max"] = ua
     sortie["l_min"] = la
-    sortie.to_csv("personas_actives.csv", index=False)
-    print(f"\nSauvegardé : personas_actives.csv ({len(sortie)} personas)")
+    os.makedirs(RESULTATS, exist_ok=True)
+    sortie.to_csv(os.path.join(RESULTATS, "personas_actives.csv"), index=False)
+    print(f"\nSauvegardé : {os.path.join(RESULTATS, 'personas_actives.csv')} ({len(sortie)} personas)")

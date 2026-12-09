@@ -79,6 +79,9 @@ def mesures(df):
         "note_naturel": moyenne(ok["juge_naturel"]) if "juge_naturel" in ok else None,
         # qualité du jeu
         "scenes_mal_formees": proportion(ok["mal_formees"] > 0),
+        # respect des consignes de négociation (scènes enregistrées depuis l'ajout de ces contrôles)
+        "fuite_marge": proportion(nego["fuite_marge"]) if "fuite_marge" in nego else None,
+        "offre_refusee": proportion(nego["offre_syndic_refusee"]) if "offre_syndic_refusee" in nego else None,
         "longueur_mots": moyenne(ok["longueur_mots"]),
         "duree_s": moyenne(ok["duree_s"]),
     }
@@ -168,6 +171,8 @@ def participations(df, population):
                        en part du budget annuel (voir negociation.concessions)."""
     ok = df[(df["erreur"].isna()) & (df["mode"] == "negociation") & df["accord"].notna()]
     pop = population.set_index("id")
+    # Personnalité enregistrée avec la scène (celle réellement jouée) ; à défaut, la population actuelle
+    stockees = df["personnalites"] if "personnalites" in df else pd.Series(None, index=df.index)
     lignes = []
     for _, r in ok.iterrows():
         conc = {c["nom"]: c for c in (r["concessions"] or [])} if isinstance(r["concessions"], list) else {}
@@ -175,6 +180,9 @@ def participations(df, population):
             if int(i) not in pop.index:
                 continue
             p = pop.loc[int(i)]
+            perso = stockees.get(r.name)
+            if isinstance(perso, list) and k < len(perso) and isinstance(perso[k], dict):
+                p = perso[k]
             hausses, plafonds = r.get("hausses"), r.get("plafonds")
             mp = None
             if isinstance(hausses, list) and isinstance(plafonds, list) and plafonds[k]:
@@ -183,6 +191,8 @@ def participations(df, population):
             lignes.append({"scene_id": r["scene_id"], "id": int(i), "nom": r["noms"][k],
                            "position": r["positions"][k], "taille": int(r["taille"]),
                            **{t: float(p[t]) for t in TRAITS},
+                           "methode_ocean": (perso[k].get("methode") if isinstance(perso, list)
+                                             and k < len(perso) and isinstance(perso[k], dict) else None),
                            "accord": 1.0 if r["accord"] is True else 0.0,
                            "marge_preservee": mp, "concession_part": c.get("concession_part")})
     return pd.DataFrame(lignes)
