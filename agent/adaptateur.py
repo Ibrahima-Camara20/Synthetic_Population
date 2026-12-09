@@ -410,7 +410,7 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=30,
         "chiffres": None, "juge": None, "valide": None,
         "mediateur": False, "tour_syndic": None, "tour_accord": None, "consignes": None,
         "controles": {}, "mal_formees": 0, "duree_s": 0.0, "erreur": None,
-        "fuites_marge": None, "offre_syndic_refusee": None, "aide_calcul": None,
+        "fuites_marge": None, "offre_syndic_refusee": None, "aide_calcul": None, "accord_details": None,
     }
 
     def suivre(nom, texte, accord=False):
@@ -447,11 +447,12 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=30,
                                             connaissance=int(bool(connaissance)), souvenirs=souvenirs,
                                             portrait=portrait)
             res["dialogue"] = [list(d) for d in dial]
-            option, methode = nego.extraire_accord(client, dial, infos)
+            option, methode = nego.extraire_accord(client, dial, infos, R)
             res.update(accord_signale=infos["accord_signale"], accord=option is not None,
                        mediateur=infos["syndic"], tour_syndic=infos["tour_syndic"],
                        tour_accord=infos["tour_accord"], consignes=infos["consignes"],
-                       methode_extraction=methode, aide_calcul=infos.get("aide_calcul"))
+                       methode_extraction=methode, aide_calcul=infos.get("aide_calcul"),
+                       accord_details=infos.get("accord_details"))
             # Le syndic propose une option de la zone, acceptable par tous : pas d'accord = refus à tort
             res["offre_syndic_refusee"] = (option is None) if infos["syndic"] else None
             # Agent qui annonce sa limite secrète (montant cité à 2 % près)

@@ -488,12 +488,25 @@ MOTS = {"urgent": r"urgen|fuite|poubelle|répar", "hall": r"\bhall", "ascenseur"
 TOUT = r"tout le projet|l'ensemble du projet|tous les travaux|les quatre postes"
 
 
+NEGATION = r"(?:\bsans|\bni|\bpas d[eu']|\bpas l[ea']|\bpas les|\bhors|\bretir\w*|\brenon\w* à|\bexclu\w*|\babandonn\w*|\blaiss\w* tomber)\s*(?:\w+\s+){0,3}?"
+
+
+def _postes_cites(t):
+    """Postes cités dans un texte, sauf ceux qui sont écartés (« sans hall ni ascenseur »)."""
+    postes = []
+    for k in PARTS:
+        if re.search(MOTS[k], t) and not (k != "urgent" and re.search(NEGATION + r"(?:l[ea']\s*|les\s+|d[eu']\s*)?(?:"
+                                                                         + MOTS[k] + ")", t)):
+            postes.append(k)
+    if re.search(TOUT, t) and not re.search(NEGATION + "(?:" + TOUT + ")", t):
+        postes = list(PARTS)
+    return tuple(postes)
+
+
 def _heuristique(textes):
     """Repère les postes et l'étalement cités dans les dernières répliques."""
     t = " ".join(textes).lower()
-    postes = tuple(k for k in PARTS if re.search(MOTS[k], t))
-    if re.search(TOUT, t):
-        postes = tuple(PARTS)
+    postes = _postes_cites(t)
     m = re.search(r"(?:sur|en)\s+(un|deux|trois|1|2|3)\s+ans?", t)
     n = 1
     if m:
@@ -513,32 +526,88 @@ def _option_ligne(texte):
     return _heuristique([texte])
 
 
-def extraire_accord(client, dialogue, infos):
-    """Décision finale : (option, méthode). Par un « secrétaire de séance » (le LLM) si
-    possible, sinon par repérage des mots-clés dans les dernières répliques."""
+URGENT_ETALE = r"(?:urgen\w*|fuite|réparations?)[^.;]{0,40}?(?:étal\w*|sur|en)\s+(?:deux|trois|2|3)\s+ans"
+
+
+def _normaliser(option, R):
+    """Avec l'urgent payé tout de suite, « l'urgent seul sur 3 ans » n'existe pas : 1 an."""
+    postes, n = option
+    if R.get("urgent_immediat", False) and tuple(postes) == ("urgent",):
+        n = 1
+    return tuple(postes), n
+
+
+def derniere_proposition(dialogue):
+    """(indice, option) de la dernière réplique d'un agent qui formule une proposition, avant
+    ou dans les répliques qui signalent l'accord (repérage par mots-clés, négations comprises)."""
+    for k in range(len(dialogue) - 1, -1, -1):
+        nom, texte, _ = dialogue[k]
+        if nom != SYNDIC:
+            o = _option_ligne(texte)
+            if o is not None:
+                return k, o
+    return None, None
+
+
+def extraire_accord(client, dialogue, infos, R=REGLES_DEFAUT):
+    """Décision finale : (option, méthode). Par un « secrétaire de séance » (le LLM) si possible,
+    sinon par repérage des mots-clés. Le détail est rangé dans infos["accord_details"] :
+      replique         réplique (1 = la première) où la proposition retenue a été formulée ;
+      mots_cles        la dernière proposition lue par mots-clés (contre-vérification) ;
+      incertain        les deux lectures divergent : l'accord est à relire ;
+      urgent_etale     l'accord étale les réparations urgentes, contraire à la règle de paiement."""
+    infos["accord_details"] = None
     if not infos["accord_signale"]:
         return None, None
     if client.backend == "test":
         return infos["zone"][0], "script"
-    transcription = "\n".join(f"{n} : {t}" for n, t, _ in dialogue)
-    systeme = ("Tu es secrétaire de séance. Tu lis une conversation et tu notes la proposition finale "
-               "sur laquelle les copropriétaires se sont mis d'accord. Réponds uniquement en JSON.")
-    question = (f"{transcription}\n\nRéponds en JSON, sans rien d'autre : "
-                '{"postes": [liste parmi "urgent", "hall", "ascenseur", "visiophone"], '
-                '"etalement_ans": 1, 2 ou 3}')
+    k_mc, opt_mc = derniere_proposition(dialogue)
+    fin = max(0, len(dialogue) - 6)
+    debut = "\n".join(f"{k + 1}. {n} : {t}" for k, (n, t, _) in enumerate(dialogue[:fin]))
+    derniers = "\n".join(f"{k + 1}. {n} : {t}" for k, (n, t, _) in enumerate(dialogue) if k >= fin)
+    systeme = ("Tu es secrétaire de séance. Tu notes la proposition FINALE sur laquelle les copropriétaires "
+               "se sont mis d'accord. Réponds uniquement en JSON.")
+    question = ((f"DÉBUT DE LA DISCUSSION\n{debut}\n\n" if debut else "") +
+                f"FIN DE LA DISCUSSION (c'est ici que l'accord se conclut)\n{derniers}\n\n"
+                "Attention :\n- c'est la DERNIÈRE proposition acceptée par tous qui compte : si une proposition "
+                "plus récente remplace une précédente, seule la plus récente compte ;\n- un poste écarté (« sans le "
+                "hall », « pas d'ascenseur ») ne fait pas partie de l'accord.\n\n"
+                'Réponds en JSON, sans rien d\'autre : {"replique": numéro de la réplique où cette proposition a été '
+                'formulée, "postes": [liste parmi "urgent", "hall", "ascenseur", "visiophone"], '
+                '"etalement_ans": 1, 2 ou 3, "urgent_etale": true si l\'accord étale aussi les réparations '
+                'urgentes sur plusieurs années, sinon false}')
+    option, methode, replique, urgent_etale = None, None, None, None
     try:
         brut = client.repondre(systeme, [{"role": "user", "content": question}])
-        m = re.search(r"\{.*\}", brut, re.S)
-        d = json.loads(m.group(0))
-        postes = tuple(x for x in PARTS if x in d.get("postes", []))
-        n = int(d.get("etalement_ans", 1))
-        if postes and n in ETALEMENTS:
-            if "urgent" not in postes:
-                postes = ("urgent",) + postes
-            return (postes, n), "secretaire"
+        d = json.loads(re.search(r"\{.*\}", brut, re.S).group(0))
+        option = _option_json(d)
+        if option is not None:
+            methode = "secretaire"
+            replique = int(d["replique"]) if str(d.get("replique", "")).isdigit() else None
+            urgent_etale = bool(d.get("urgent_etale"))
     except Exception:                                         # noqa: BLE001
         pass
-    return _heuristique([t for _, t, _ in dialogue[-4:]]), "mots_cles"
+    if option is None:
+        option, methode = (opt_mc or _heuristique([t for _, t, _ in dialogue[-4:]])), "mots_cles"
+        replique = k_mc + 1 if k_mc is not None else None
+    texte_final = dialogue[replique - 1][1] if replique and 0 < replique <= len(dialogue) else \
+        (dialogue[k_mc][1] if k_mc is not None else "")
+    if re.search(URGENT_ETALE, texte_final.lower()):
+        urgent_etale = True
+    option = _normaliser(option, R)
+    mc = _normaliser(opt_mc, R) if opt_mc else None
+    incertain = bool(mc and methode == "secretaire" and set(mc[0]) != set(option[0]))
+    if incertain and dialogue[k_mc][2]:
+        # La proposition lue par mots-clés est dans une réplique qui signale elle-même l'accord :
+        # c'est celle-là que les agents ont acceptée (le secrétaire, petit modèle, s'en écarte).
+        option, methode, replique = mc, "mots_cles_accord", k_mc + 1
+    infos["accord_details"] = {
+        "replique": replique,
+        "mots_cles": {"replique": k_mc + 1, "postes": list(mc[0]), "etalement_ans": mc[1]} if mc else None,
+        "incertain": incertain,
+        "urgent_etale": bool(urgent_etale) and R.get("urgent_immediat", False),
+    }
+    return option, methode
 
 
 # ---------------------------------------------------------------------------

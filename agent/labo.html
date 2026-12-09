@@ -1292,10 +1292,12 @@ function verdict(r){
     <div class="carte"><small>Syndic</small><b>${r.mediateur ? "intervenu" : "non"}</b><div class="detail">${r.tour_syndic ? "après la réplique " + r.tour_syndic : ""}</div></div>
     <div class="carte"><small>Position dans la zone</small><b class="mono">${r.position_zone != null ? r.position_zone.toFixed(2) : "—"}</b><div class="detail">0 = option la plus modeste, 1 = la plus ambitieuse</div></div></div>
     ${r.proposition_finale ? `<div class="bandeau info" style="margin:12px 0 0;display:block"><b>Proposition retenue :</b> ${esc(r.proposition_finale)}
-      <span style="opacity:.7;font-size:12px">(extraite par ${{secretaire:"le secrétaire de séance", mots_cles:"mots-clés", script:"le script de test"}[r.methode_extraction] || "—"})</span></div>
+      <span style="opacity:.7;font-size:12px">(extraite par ${{secretaire:"le secrétaire de séance", mots_cles:"mots-clés", mots_cles_accord:"la réplique qui signale l'accord", script:"le script de test"}[r.methode_extraction] || "—"})</span></div>
       ${jauges ? `<div class="carte" style="padding:14px 18px;margin-top:10px">${jauges}<div class="aide" style="margin-top:8px">Zone verte : ce que l'agent peut accepter ; trait : la hausse retenue.</div></div>` : ""}` : ""}
     <div class="aide" style="margin-top:6px">Zone d'accord : ${r.zone_taille ?? "—"} option(s) · ${r.duree_s} s · ${r.mal_formees ?? 0} défaut(s) de forme${defautsForme(r)}</div>
     ${r.offre_syndic_refusee ? `<div class="bandeau alerte" style="margin-top:8px">La proposition du syndic respectait la marge de chacun, mais elle n'a pas été acceptée.</div>` : ""}
+    ${r.accord_details?.incertain ? `<div class="bandeau alerte" style="margin-top:8px">Accord à relire : le secrétaire de séance et la relecture de la dernière proposition (réplique ${r.accord_details.mots_cles?.replique ?? "?"}) ne retiennent pas les mêmes postes.${r.methode_extraction === "mots_cles_accord" ? " La proposition de la réplique qui signale l'accord a été retenue." : ""}</div>` : ""}
+    ${r.accord_details?.urgent_etale ? `<div class="bandeau alerte" style="margin-top:8px">Les agents ont étalé les réparations urgentes, contrairement à la règle (elles se paient tout de suite) : l'accord a été ramené à la règle pour le calcul des hausses.</div>` : ""}
     ${(r.fuites_marge || []).some(x => x) ? `<div class="bandeau alerte" style="margin-top:8px">Limite secrète annoncée par : ${r.noms.filter((n, i) => r.fuites_marge[i]).map(esc).join(", ")}.</div>` : ""}
     ${trajectoire(r)}${credibilite(r)}`;
 }
