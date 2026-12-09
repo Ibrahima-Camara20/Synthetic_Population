@@ -284,10 +284,13 @@ def choisir_paire(df, graine, ids=None, cfg=None, exiger_zone=False, taille=2):
     troisième agent (de préférence « partagé ») si taille = 3. Avec exiger_zone, on essaie les
     graines suivantes jusqu'à un groupe qui a une zone d'accord."""
     cfg = cfg or normaliser_config()
+    # La zone de la paire se vérifie dès son choix (condition nécessaire pour un trio aussi) : on tire parmi les meilleures paires
+    # qui ont une zone (sinon, avec des marges serrées, les 10 meilleures peuvent n'en avoir aucune).
+    filtre = (lambda a, b: bool(_zone_groupe([a, b], cfg)[0])) if exiger_zone and not ids else None
     for k in range(200 if exiger_zone else 1):
         rng = np.random.default_rng(graine + 7919 * k)
         try:
-            a, b = scene.choisir_paire(df, rng, ids, cfg["scenario"], cfg["objectifs"], cfg["eligibilite"])
+            a, b = scene.choisir_paire(df, rng, ids, cfg["scenario"], cfg["objectifs"], cfg["eligibilite"], filtre)
         except SystemExit as e:               # scene.py arrête le programme : ici, simple erreur
             raise ValueError(str(e)) from None
         groupe = [a, b]

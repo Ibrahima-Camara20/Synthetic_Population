@@ -123,11 +123,13 @@ def eligibles(df, critere=CRITERE_ELIGIBILITE):
 
 
 def choisir_paire(df, rng, ids=None, scenario=SCENARIO, objectifs=OBJECTIFS,
-                  critere=CRITERE_ELIGIBILITE):
+                  critere=CRITERE_ELIGIBILITE, filtre=None):
     """Deux copropriétaires aux intérêts opposés (un « pour », un « contre »).
     Parmi les paires possibles, on favorise un grand écart d'effort financier et
     une faible agréabilité (plus de chances de vrai désaccord), puis on tire au
-    hasard parmi les meilleures pour varier les scènes."""
+    hasard parmi les meilleures pour varier les scènes.
+    filtre(a, b) : ne garder que les paires qui le vérifient (ex. une zone d'accord existe) ;
+    les meilleures paires sont alors cherchées parmi celles-là."""
     if ids:
         a, b = (df[df["id"] == i].iloc[0] for i in ids)
         return a, b
@@ -146,6 +148,17 @@ def choisir_paire(df, rng, ids=None, scenario=SCENARIO, objectifs=OBJECTIFS,
             score = (b["effort"] - a["effort"]) - 1.5 * (a["z_agreabilite"] + b["z_agreabilite"])
             paires.append((score, a["id"], b["id"]))
     paires.sort(reverse=True)
+    if filtre is not None:
+        par_id = {p["id"]: p for _, p in el.iterrows()}
+        retenues = []
+        for x in paires:                                    # les 10 meilleures qui passent le filtre
+            if filtre(par_id[x[1]], par_id[x[2]]):
+                retenues.append(x)
+                if len(retenues) == 10:
+                    break
+        if not retenues:
+            raise SystemExit("Aucune paire « pour / contre » ne remplit la condition demandée.")
+        paires = retenues
     _, ia, ib = paires[int(rng.integers(0, min(10, len(paires))))]
     return df[df["id"] == ia].iloc[0], df[df["id"] == ib].iloc[0]
 
