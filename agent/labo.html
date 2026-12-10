@@ -220,7 +220,7 @@ th[data-tri].asc::after{content:" ▲";font-size:8px} th[data-tri].desc::after{c
 .profil b i{position:absolute;inset:0 auto 0 0;background:var(--navy)}
 
 /* ===================== SCÉNARIO ===================== */
-.grille-cfg{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.grille-cfg{display:grid;grid-template-columns:1fr;gap:18px}
 .bloc-cfg{padding:18px 20px 20px}
 .bloc-cfg h3{font-size:17px;margin-bottom:3px}
 .bloc-cfg .intro{color:var(--encre2);font-size:13.5px;margin:0 0 15px;line-height:1.55}
@@ -529,14 +529,12 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
       <div class="carte bloc-cfg">
         <h3>Situation</h3>
         <p class="intro">Le contexte donné aux agents. Les champs sont préremplis avec les valeurs de <code>scene.py</code>.</p>
-        <div class="champ"><label for="cfg-s-titre">Titre</label><input id="cfg-s-titre" type="text"></div>
+        <div class="champ"><label for="cfg-s-titre">Titre</label><textarea id="cfg-s-titre" rows="2"></textarea></div>
         <div class="champ"><label for="cfg-s-lieu">Lieu</label><textarea id="cfg-s-lieu" rows="3"></textarea></div>
         <div class="champ"><label for="cfg-s-projet">Projet proposé <span>mode débat</span></label><textarea id="cfg-s-projet" rows="3"></textarea>
           <div class="aide">Inséré après « Le syndic propose de ». En négociation, le projet est présenté poste par poste (ci-contre).</div></div>
-        <div class="ligne-deux">
-          <div class="champ"><label for="cfg-s-urgent">Travaux urgents</label><input id="cfg-s-urgent" type="text"></div>
-          <div class="champ"><label for="cfg-s-budget_annuel">Budget annuel (€)</label><input id="cfg-s-budget_annuel" type="number" min="1" step="1000"></div>
-        </div>
+        <div class="champ"><label for="cfg-s-urgent">Travaux urgents</label><textarea id="cfg-s-urgent" rows="3"></textarea></div>
+        <div class="champ"><label for="cfg-s-budget_annuel">Budget annuel (€)</label><input id="cfg-s-budget_annuel" type="number" min="1" step="1000"></div>
         <div class="aide">Le budget sert au calcul de la part de chaque agent (quote-part × budget).</div>
       </div>
 
