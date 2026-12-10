@@ -46,7 +46,7 @@ details.plus{margin-top:16px}
 details.plus>summary{font-family:var(--serif);font-size:16px;color:var(--encre2);padding:4px 0}
 details.plus>summary:hover{color:var(--encre)}
 details.plus[open]>summary{margin-bottom:8px}
-.variantes.compact :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(11),:nth-child(12),:nth-child(13)){display:none}
+.variantes.compact :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(13),:nth-child(14),:nth-child(15)){display:none}
 .etats .msg{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* ===================== SOMMAIRE (barre latérale) ===================== */
@@ -454,6 +454,7 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
     <select id="taille"><option value="2">Deux agents</option><option value="3">Trois agents (négociation)</option></select></div>
   <div class="champ"><label for="tours">Répliques max <span id="v-tours" class="mono"></span></label><input id="tours" type="range" min="4" max="60" step="2" value="30"></div>
   <label class="case"><input id="mediateur" type="checkbox" checked>Médiateur (syndic)</label>
+  <label class="case" title="Avant chaque réplique, un rappel privé : l'urgent se paie tout de suite, ne jamais dire sa limite, garder ce à quoi l'on tient"><input id="rappels" type="checkbox" checked>Rappel des règles à chaque réplique</label>
   <label class="case"><input id="juger" type="checkbox">Faire évaluer par le juge</label>
 
   <div class="titre-section">Modèle</div>
@@ -473,6 +474,8 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
     <label class="case" title="Chaque agent connaît ce que tout voisin observe des autres : logement, foyer, métier, impression de niveau de vie (jamais le revenu ni la marge)"><input id="connaissance" type="checkbox">Connaissance des voisins</label>
     <div class="champ" style="margin-top:6px"><label for="portrait">Portrait de personnalité</label>
       <select id="portrait" title="Comment la personnalité est décrite dans la fiche de l'agent"><option value="marques">Traits marqués seulement</option><option value="gradue">Les 5 traits, gradués</option><option value="items">5 traits + réponses au questionnaire</option></select></div>
+    <div class="champ"><label for="syndic">Style du syndic</label>
+      <select id="syndic" title="Argumenté : compromis équilibré, justifié, dès que la discussion s'enlise. Simple : l'ancien syndic (option la plus ambitieuse, aux 2/3, sans argument)"><option value="argumente">Argumenté, dès l'enlisement</option><option value="simple">Simple (ancien)</option></select></div>
     <div class="champ"><label for="temperature">Température <span id="v-temp" class="mono"></span></label><input id="temperature" type="range" min="0" max="1.5" step="0.1" value="0.9"></div>
     <div class="champ"><label for="etiquette">Étiquette de l'essai</label><input id="etiquette" type="text" placeholder="ex. prompt v2"></div>
     <div class="champ"><label for="graine">Graine du groupe automatique</label><input id="graine" type="number" value="0"></div>
@@ -617,7 +620,7 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
         <div class="champ"><label for="ex-rep">Répétitions</label><input id="ex-rep" type="number" value="1" min="1" max="10"></div>
         <div class="champ"><label for="ex-graine">Graine</label><input id="ex-graine" type="number" value="0"></div>
       </div>
-      <div style="overflow:auto"><table class="variantes compact" id="ex-table"><thead><tr><th>Variante</th><th>Mode</th><th>Agents</th><th>Backend</th><th>Modèle</th><th>T°</th><th>Répliques</th><th>Syndic</th><th>Voisins connus</th><th>Portrait</th><th>Marge contre %</th><th>partagé %</th><th>pour %</th><th></th></tr></thead>
+      <div style="overflow:auto"><table class="variantes compact" id="ex-table"><thead><tr><th>Variante</th><th>Mode</th><th>Agents</th><th>Backend</th><th>Modèle</th><th>T°</th><th>Répliques</th><th>Syndic</th><th>Style syndic</th><th>Rappels</th><th>Voisins connus</th><th>Portrait</th><th>Marge contre %</th><th>partagé %</th><th>pour %</th><th></th></tr></thead>
         <tbody id="ex-variantes"></tbody></table></div>
       <div class="barre-lancer" style="margin-top:12px">
         <button class="btn" id="ex-ajout">+ Variante</button>
@@ -838,7 +841,7 @@ function montrer(v){
 
 /* ---------- réglages ---------- */
 const DEFAUTS = {ollama:"qwen3.5:4b", openai:"gpt-4o-mini", anthropic:"claude-sonnet-5-5", test:""};
-const CHAMPS = ["mode","taille","backend","modele","base_url","temperature","tours","max_tokens","sans_reflexion","mediateur","connaissance","portrait","juger","modele_juge","etiquette"];
+const CHAMPS = ["mode","taille","backend","modele","base_url","temperature","tours","max_tokens","sans_reflexion","mediateur","connaissance","portrait","rappels","syndic","juger","modele_juge","etiquette"];
 function lireReglages(){ const r = {}; CHAMPS.forEach(c => { const e = $("#"+c); r[c] = e.type === "checkbox" ? e.checked : e.value }); r.taille = +r.taille; return r }
 const TAILLE = () => +$("#taille").value;
 function majReglages(){
@@ -874,6 +877,8 @@ function majProtocole(){
     `${r.tours} répliques au plus`,
     r.mode === "negociation" ? (r.mediateur ? "syndic actif" : "sans syndic") : null,
     r.mode === "negociation" && r.connaissance ? "agents informés de ce que l'on sait de leurs voisins" : null,
+    r.mode === "negociation" && !r.rappels ? "sans rappel des règles" : null,
+    r.mode === "negociation" && r.mediateur && r.syndic === "simple" ? "ancien syndic" : null,
     r.portrait && r.portrait !== "marques" ? (r.portrait === "items" ? "portrait : 5 traits + réponses au questionnaire" : "portrait : 5 traits gradués") : null,
     r.juger ? "scènes évaluées par le juge" : null,
     m ? `marges ${VIRG(m.contre)} / ${VIRG(m.partage)} / ${VIRG(m.pour)} % du revenu` : null,
@@ -1289,7 +1294,7 @@ function verdict(r){
   return `<div class="verdict">
     <div class="carte"><small>Accord</small><b>${ouinon(r.accord)}</b><div class="detail">${r.tour_accord ? "à la réplique " + r.tour_accord : r.zone_vide ? "zone d'accord vide" : ""}</div></div>
     <div class="carte"><small>Dans les marges</small><b>${ouinon(r.coherent)}</b><div class="detail">${det}</div></div>
-    <div class="carte"><small>Syndic</small><b>${r.mediateur ? "intervenu" : "non"}</b><div class="detail">${r.tour_syndic ? "après la réplique " + r.tour_syndic : ""}</div></div>
+    <div class="carte"><small>Syndic</small><b>${r.mediateur ? "intervenu" : "non"}</b><div class="detail">${r.tour_syndic ? "après la réplique " + r.tour_syndic + (r.motif_syndic === "enlisement" ? ", discussion enlisée" : "") : ""}</div></div>
     <div class="carte"><small>Position dans la zone</small><b class="mono">${r.position_zone != null ? r.position_zone.toFixed(2) : "—"}</b><div class="detail">0 modeste · 1 ambitieuse</div></div></div>
     ${r.proposition_finale ? `<div class="bandeau info" style="margin:12px 0 0;display:block"><b>Proposition retenue :</b> ${esc(r.proposition_finale)}
       <span style="opacity:.7;font-size:12px">(extraite par ${{secretaire:"le secrétaire de séance", mots_cles:"mots-clés", mots_cles_accord:"la réplique qui signale l'accord", script:"le script de test"}[r.methode_extraction] || "—"})</span></div>
@@ -1469,7 +1474,7 @@ let VARIANTES = [];
 function varianteDepuisReglages(nom){
   const r = lireReglages(), m = lireConfig()?.marges || {};
   return {nom, mode: r.mode, taille: r.taille, backend: r.backend, modele: r.modele, temperature: +r.temperature, tours: +r.tours,
-          mediateur: r.mediateur, connaissance: r.connaissance, portrait: r.portrait, marges: {contre: +m.contre, partage: +m.partage, pour: +m.pour}};
+          mediateur: r.mediateur, connaissance: r.connaissance, portrait: r.portrait, rappels: r.rappels, syndic: r.syndic, marges: {contre: +m.contre, partage: +m.partage, pour: +m.pour}};
 }
 function initVariantes(){
   VARIANTES = memo.lire("variantes", null) || [varianteDepuisReglages("référence"), {...varianteDepuisReglages("sans syndic"), mediateur: false}];
@@ -1486,6 +1491,8 @@ function dessinerVariantes(){
     <td><input data-k="temperature" type="number" step="0.1" min="0" max="1.5" value="${v.temperature}"></td>
     <td><input data-k="tours" type="number" step="2" min="4" max="60" value="${v.tours}"></td>
     <td style="text-align:center"><input data-k="mediateur" type="checkbox" ${v.mediateur ? "checked" : ""}></td>
+    <td><select data-k="syndic">${opt([["argumente","argumenté"],["simple","simple"]], v.syndic || "argumente")}</select></td>
+    <td style="text-align:center"><input data-k="rappels" type="checkbox" ${v.rappels !== false ? "checked" : ""}></td>
     <td style="text-align:center"><input data-k="connaissance" type="checkbox" ${v.connaissance ? "checked" : ""}></td>
     <td><select data-k="portrait">${opt([["marques","marqués"],["gradue","gradué"],["items","+ questionnaire"]], v.portrait || "marques")}</select></td>
     ${["contre","partage","pour"].map(k => `<td><input data-m="${k}" type="number" step="0.5" min="0.5" value="${v.marges[k]}"></td>`).join("")}
@@ -1513,7 +1520,7 @@ $("#ex-go").onclick = async () => {
     mode_agents: $("#ex-tirage").value, graine: +$("#ex-graine").value, ids: choisis, config: lireConfig(),
     reglages: reg, etiquette: reg.etiquette,
     variantes: VARIANTES.map(v => ({nom: v.nom, marges: v.marges,
-      reglages: {mode: v.mode, taille: +(v.taille || 2), backend: v.backend, modele: v.modele, temperature: v.temperature, tours: v.tours, mediateur: v.mediateur, connaissance: !!v.connaissance, portrait: v.portrait || "marques",
+      reglages: {mode: v.mode, taille: +(v.taille || 2), backend: v.backend, modele: v.modele, temperature: v.temperature, tours: v.tours, mediateur: v.mediateur, connaissance: !!v.connaissance, portrait: v.portrait || "marques", rappels: v.rappels !== false, syndic: v.syndic || "argumente",
                  juger: $("#juger").checked, modele_juge: $("#modele_juge").value}}))};
   try {
     const {job} = await api("/api/lancer", corps);
@@ -1545,6 +1552,8 @@ function decrire(rv){
     r.mediateur ? "syndic" : "sans syndic",
     r.connaissance ? "voisins connus" : null,
     r.portrait && r.portrait !== "marques" ? "portrait " + r.portrait : null,
+    r.rappels === false ? "sans rappels" : null,
+    r.syndic === "simple" ? "ancien syndic" : null,
     `marges ${VIRG(m.contre)} / ${VIRG(m.partage)} / ${VIRG(m.pour)} %`].filter(Boolean).join(" · ");
 }
 function interpretation(c){
@@ -1706,7 +1715,7 @@ function nuage(){
 /* ---------- statistiques ---------- */
 const filtres = {modele: [], etiquette: [], serie: [], mode: []};
 let groupe = ["modele_complet"], DERNIER = null;
-const GROUPES = {modele_complet:"modèle", mode:"mode", taille:"agents par scène", valide:"scène valide", temperature:"température", etiquette:"étiquette", tours_max:"répliques max", mediateur_actif:"syndic activé", connaissance:"voisins connus", portrait:"portrait",
+const GROUPES = {modele_complet:"modèle", mode:"mode", taille:"agents par scène", valide:"scène valide", temperature:"température", etiquette:"étiquette", tours_max:"répliques max", mediateur_actif:"syndic activé", connaissance:"voisins connus", portrait:"portrait", rappels:"rappels des règles", syndic_style:"style du syndic",
                  serie:"série", experience:"expérience", variante:"variante", scenario_titre:"scénario", config_id:"configuration", mode_agents:"tirage des agents"};
 
 async function chargerStats(){

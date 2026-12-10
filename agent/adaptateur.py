@@ -369,7 +369,7 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=30,
                  temperature=0.9, max_tokens=400, sans_reflexion=True, mediateur=True,
                  mode="negociation", config=None, rappel=None, arret=None,
                  juger=False, modele_juge=None, connaissance=False, memoire="aucune", campagne=None,
-                 numero_ag=None, portrait="marques"):
+                 numero_ag=None, portrait="marques", rappels=True, syndic="argumente"):
     """Joue une scène et renvoie le dictionnaire décrit en tête de fichier.
 
     rappel(nom, texte, accord) : appelé après chaque réplique (affichage en direct).
@@ -379,6 +379,8 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=30,
     memoire, campagne, numero_ag : souvenirs des assemblées précédentes de la campagne
       ("aucune", "factuelle" ou "complete") ; les nouveaux s'écrivent avec memoriser().
     portrait : description de la personnalité dans la fiche (marques, gradue, items ; portrait.py).
+    rappels : rappel privé des règles avant chaque réplique (negociation.rappel_regles).
+    syndic : "argumente" (compromis maximin, justifié, dès l'enlisement) ou "simple" (l'ancien).
     """
     t0 = time.perf_counter()
     agents = list(agents)
@@ -401,6 +403,7 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=30,
         "max_tokens": max_tokens, "sans_reflexion": sans_reflexion,
         "tours_max": tours, "mediateur_actif": mediateur, "connaissance": int(bool(connaissance)),
         "memoire": memoire, "campagne": campagne, "numero_ag": numero_ag, "souvenirs_rappeles": None, "portrait": portrait,
+        "rappels": int(bool(rappels)), "syndic_style": syndic, "motif_syndic": None, "offre_syndic": None,
         "config": cfg, "config_id": empreinte(cfg),
         "dialogue": [], "zone": None, "zone_taille": None, "zone_vide": None,
         "accord": None, "accord_signale": None, "proposition_finale": None, "option": None,
@@ -445,14 +448,15 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=30,
             dial, infos = nego.jouer_groupe(agents, ej, client, scene.nettoyer, cfg["scenario"], tours,
                                             mediateur=mediateur, verbeux=False, rappel=suivre, R=R,
                                             connaissance=int(bool(connaissance)), souvenirs=souvenirs,
-                                            portrait=portrait)
+                                            portrait=portrait, rappels=rappels, syndic=syndic)
             res["dialogue"] = [list(d) for d in dial]
             option, methode = nego.extraire_accord(client, dial, infos, R)
             res.update(accord_signale=infos["accord_signale"], accord=option is not None,
                        mediateur=infos["syndic"], tour_syndic=infos["tour_syndic"],
                        tour_accord=infos["tour_accord"], consignes=infos["consignes"],
                        methode_extraction=methode, aide_calcul=infos.get("aide_calcul"),
-                       accord_details=infos.get("accord_details"))
+                       accord_details=infos.get("accord_details"), motif_syndic=infos.get("motif_syndic"),
+                       offre_syndic=nego.texte_option(infos["offre_syndic"], R) if infos.get("offre_syndic") else None)
             # Le syndic propose une option de la zone, acceptable par tous : pas d'accord = refus à tort
             res["offre_syndic_refusee"] = (option is None) if infos["syndic"] else None
             # Agent qui annonce sa limite secrète (montant cité à 2 % près)

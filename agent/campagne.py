@@ -22,6 +22,10 @@ Exemples :
     python campagne.py --backend test --groupes 2
     python campagne.py --backend ollama --modele qwen3.5:4b --groupes 5 --ag 3 \
         --memoire aucune,factuelle,complete --connaissance 0
+
+Reprendre une campagne interrompue (mêmes arguments, plus l'identifiant affiché au départ) :
+    python campagne.py ... --reprendre c1a2b3
+Les AG déjà jouées sans erreur sont sautées ; les souvenirs déjà écrits restent valables.
 """
 
 import argparse
@@ -65,13 +69,34 @@ def conditions(memoires, connaissances):
             for c, m in itertools.product(connaissances, memoires)]
 
 
+def deja_jouees(exp, groupes):
+    """(variante, unite) des AG de l'expérience exp déjà au journal sans erreur. Vérifie que les
+    groupes sont bien ceux de l'expérience (mêmes arguments de tirage qu'au départ)."""
+    faites = set()
+    for l in journal.lire():
+        if l.get("experience") != exp:
+            continue
+        g = int(str(l.get("unite", "0-")).split("-")[0])
+        if not 1 <= g <= len(groupes) or sorted(l["ids"]) != sorted(groupes[g - 1]):
+            raise ValueError(f"Le groupe {g} de l'expérience {exp} ne correspond pas : relancez avec les "
+                             "mêmes arguments (--groupes, --ids, --graine, --tirage, --taille) qu'au départ.")
+        if not l.get("erreur"):
+            faites.add((l.get("variante"), l.get("unite")))
+    return faites
+
+
 def lancer(groupes, conds, nb_ag=3, reglages=None, nom="", graine=0, tirage="opposes_zone",
-           afficher=print):
+           afficher=print, reprendre=None):
     """Joue l'expérience ; renvoie son identifiant. reglages : arguments de ad.lancer_scene
-    (backend, modele, tours…)."""
+    (backend, modele, tours…). reprendre : identifiant d'une expérience interrompue à compléter."""
     reglages = dict(reglages or {})
     df = ad.charger_population()
-    exp = "c" + uuid.uuid4().hex[:5]
+    exp = reprendre or "c" + uuid.uuid4().hex[:5]
+    faites = deja_jouees(exp, groupes) if reprendre else set()
+    if reprendre:
+        afficher(f"Reprise de {exp} : {len(faites)} AG déjà jouée(s), sautée(s).")
+    else:
+        afficher(f"Expérience {exp} (pour la reprendre si elle s'interrompt : --reprendre {exp})")
     rng = np.random.default_rng(graine)
     total, fait = len(groupes) * len(conds) * nb_ag, 0
     for g, ids in enumerate(groupes, 1):
@@ -80,6 +105,9 @@ def lancer(groupes, conds, nb_ag=3, reglages=None, nom="", graine=0, tirage="opp
             c = conds[j]
             campagne = f"{exp}-g{g}-{c['memoire']}-{int(c['connaissance'])}"
             for n in range(1, nb_ag + 1):
+                if (c["nom"], f"{g}-ag{n}") in faites:
+                    fait += 1
+                    continue
                 cfg = config_ag(n)
                 r = ad.lancer_scene(agents, config=cfg, memoire=c["memoire"], connaissance=c["connaissance"],
                                     campagne=campagne, numero_ag=n,
@@ -89,7 +117,7 @@ def lancer(groupes, conds, nb_ag=3, reglages=None, nom="", graine=0, tirage="opp
                                         variante=c["nom"], variante_rang=j, unite=f"{g}-ag{n}",
                                         mode_agents=tirage,
                                         reglages_variante={"reglages": {k: v for k, v in reglages.items()
-                                                                        if k in ("backend", "modele", "temperature", "tours", "portrait")}
+                                                                        if k in ("backend", "modele", "temperature", "tours", "portrait", "rappels", "syndic")}
                                                            | {"memoire": c["memoire"], "connaissance": c["connaissance"]},
                                                            "marges": cfg["marges"]})
                 ad.memoriser(r, agents, ligne["scene_id"], reglages.get("backend", "test"), reglages.get("modele"),
@@ -122,6 +150,9 @@ def main():
     ap.add_argument("--graine", type=int, default=0)
     ap.add_argument("--nom", default="")
     ap.add_argument("--etiquette", default="")
+    ap.add_argument("--syndic", default="argumente", choices=["argumente", "simple"])
+    ap.add_argument("--sans-rappels", action="store_true", help="pas de rappel des règles avant chaque réplique")
+    ap.add_argument("--reprendre", metavar="ID", help="compléter une expérience interrompue (mêmes arguments)")
     a = ap.parse_args()
 
     memoires = [m.strip() for m in a.memoire.split(",") if m.strip()]
@@ -139,8 +170,8 @@ def main():
     exp = lancer(groupes, conds, a.ag, {"backend": a.backend, "modele": a.modele, "base_url": a.base_url,
                                         "temperature": a.temperature, "max_tokens": a.max_tokens, "tours": a.tours,
                                         "sans_reflexion": a.sans_reflexion, "etiquette": a.etiquette,
-                                        "portrait": a.portrait},
-                 a.nom, a.graine, a.tirage)
+                                        "portrait": a.portrait, "syndic": a.syndic, "rappels": not a.sans_rappels},
+                 a.nom, a.graine, a.tirage, reprendre=a.reprendre)
     print(f"Expérience {exp} terminée : voir l'onglet Expériences du labo.")
 
 

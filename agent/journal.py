@@ -74,7 +74,8 @@ def tableau():
               "reglages_variante", "position_zone", "coherent", "zone_vide", "tour_accord",
               "mal_formees", "accord", "mediateur", "taille", "chiffres", "juge", "concessions",
               "propositions", "hausses", "plafonds", "personnalites", "fuites_marge",
-              "offre_syndic_refusee", "aide_calcul", "connaissance", "memoire", "campagne", "numero_ag", "portrait"):
+              "offre_syndic_refusee", "aide_calcul", "connaissance", "memoire", "campagne", "numero_ag", "portrait",
+              "rappels", "syndic_style", "motif_syndic", "offre_syndic"):
         if c not in df.columns:
             df[c] = None
     df["mode"] = df["mode"].fillna("ancien")
@@ -91,6 +92,8 @@ def tableau():
     df["connaissance"] = df["connaissance"].fillna(0).astype(int)
     df["memoire"] = df["memoire"].fillna("aucune")
     df["portrait"] = df["portrait"].fillna("marques")
+    df["rappels"] = df["rappels"].fillna(0).astype(int)              # anciennes scènes : sans rappel
+    df["syndic_style"] = df["syndic_style"].fillna("simple")         # anciennes scènes : l'ancien syndic
     df["fuite_marge"] = df["fuites_marge"].apply(lambda l: sum(l) > 0 if isinstance(l, list) else None)
     df["methode_ocean"] = df["personnalites"].apply(
         lambda l: l[0].get("methode") if isinstance(l, list) and l and isinstance(l[0], dict) else None)

@@ -94,7 +94,7 @@ def profil(p, e, R=REGLES_DEFAUT):
     plafond = max(plafond, mensuel(p, ["urgent"], 1, R))      # tout le monde accepte l'urgent
     sacrifiables = [x for x in R["postes"] if x not in indispensables]
     return {"plafond": round(plafond, 2), "indispensables": indispensables, "priorites": priorites,
-            "sacrifiables": sacrifiables}
+            "sacrifiables": sacrifiables, "position": pos}
 
 
 def options(R=REGLES_DEFAUT):
@@ -257,6 +257,78 @@ def intervention_syndic(agents, option, R=REGLES_DEFAUT, *anciens):
             f"Cela ferait environ {liste} de plus par mois.")
 
 
+SYNDICS = ("argumente", "simple")
+
+
+def satisfaction(p, prof, option, R=REGLES_DEFAUT):
+    """Ce qu'une option laisse à un agent, entre 0 et 1 : moitié la marge qui lui reste
+    (1 - hausse / plafond), moitié la part des travaux qu'il souhaite qui sont inclus.
+    Travaux souhaités : ses priorités ; à défaut, pour un agent partagé, tous les postes non
+    urgents ; un agent contre sans priorité ne regarde que le coût."""
+    reste = max(0.0, 1 - mensuel(p, *option, R) / prof["plafond"])
+    prio = prof.get("priorites") or ([x for x in R["postes"] if x != "urgent"]
+                                     if prof.get("position") == "partage" else [])
+    obtenu = sum(x in option[0] for x in prio) / len(prio) if prio else 1.0
+    return 0.5 * reste + 0.5 * obtenu
+
+
+def compromis(agents, profils, zone, R=REGLES_DEFAUT):
+    """L'option de la zone où l'agent le moins bien loti s'en sort le mieux (maximin sur la
+    satisfaction). À égalité : la plus ambitieuse, puis la moins étalée."""
+    if not zone:
+        return None
+    def cle(o):
+        return (round(min(satisfaction(p, pr, o, R) for p, pr in zip(agents, profils)), 3),
+                cout_option(o, R), -o[1])
+    return max(zone, key=cle)
+
+
+def intervention_argumentee(agents, profils, option, R=REGLES_DEFAUT):
+    """Proposition du syndic, justifiée sans révéler les limites secrètes : ce que chacun obtient
+    de ce à quoi il tient, ce qui est écarté, et la hausse de chacun."""
+    noms = [f"{p['prenom']} {p['nom']}" for p in agents]
+    gardes = [x for x in option[0] if x != "urgent"]
+    ecartes = [x for x in R["postes"] if x not in option[0]]
+    tient = []
+    for n, pr in zip(noms, profils):
+        prio = [R["postes"][x]["court"] for x in (pr.get("priorites") or []) if x in option[0]]
+        if prio:
+            tient.append(f"{n.split()[0]} garde {_liste(prio[:1])}")
+    raisons = ["les réparations urgentes sont faites tout de suite, c'est obligatoire"] if gardes else []
+    if tient:
+        raisons.append(" ; ".join(tient))
+    if ecartes:
+        raisons.append(f"on laisse de côté pour l'instant : {_liste([R['postes'][x]['court'] for x in ecartes])}, pour alléger la facture")
+    if gardes and option[1] > 1:
+        raisons.append(f"l'étalement sur {option[1]} ans réduit la hausse de chacun")
+    parts = [f"{euros(mensuel(p, *option, R))} pour {n.split()[0]}" for p, n in zip(agents, noms)]
+    liste = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " et " + parts[-1]
+    return (f"Je vous entends depuis un moment et je crois qu'il y a un terrain commun : "
+            f"{texte_option(option, R)}. {'. '.join(r[0].upper() + r[1:] for r in raisons)}. "
+            f"Concrètement, cela ferait environ {liste} de plus par mois. C'est un équilibre : chacun "
+            f"garde l'essentiel, et personne ne porte une charge démesurée pour son budget.")
+
+
+def rappel_regles(p, prof, R=REGLES_DEFAUT):
+    """Rappel privé, ajouté avant chaque réplique : les petits modèles oublient les règles de la
+    consigne au fil du dialogue (urgent étalé, limite secrète annoncée, position abandonnée)."""
+    indisp = _liste([R["postes"][x]["court"] for x in prof["indispensables"]])
+    urgent = ("les réparations urgentes se paient tout de suite, seuls les autres postes s'étalent ; "
+              if R.get("urgent_immediat", False) else "")
+    return (f"[Rappel pour toi seul : {urgent}ne dis jamais le chiffre de ta limite, dis seulement si "
+            f"c'est trop cher pour toi ; ce à quoi tu tiens : {indisp}, ne l'abandonne pas.]")
+
+
+def _enlisement(dialogue, noms, fenetre):
+    """Vrai si aucune des `fenetre` dernières répliques des agents n'apporte une proposition
+    nouvelle (déjà faite avant, ou pas de proposition du tout)."""
+    repl = [t for n, t, _ in dialogue if n in noms]
+    if len(repl) < fenetre + 2:
+        return False
+    vues = {_option_ligne(t) for t in repl[:-fenetre]} - {None}
+    return all(_option_ligne(t) in vues or _option_ligne(t) is None for t in repl[-fenetre:])
+
+
 def aide_calcul(p, prof, option, R=REGLES_DEFAUT):
     """Note privée remise à un agent après la proposition du syndic : ce qu'elle lui coûte, et
     si elle respecte sa marge. Les petits modèles calculent mal ; sans cette aide, ils refusent
@@ -410,9 +482,16 @@ def _conclu(dialogue, noms):
 
 
 def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=30, mediateur=True, verbeux=True,
-                 rappel=None, R=REGLES_DEFAUT, aide=True, connaissance=0, souvenirs=None, portrait="marques"):
+                 rappel=None, R=REGLES_DEFAUT, aide=True, connaissance=0, souvenirs=None, portrait="marques",
+                 rappels=True, syndic="argumente"):
     """Négociation entre 2 agents ou plus ; le premier commence, puis chacun parle à tour de rôle.
+    rappels : rappel privé des règles avant chaque réplique (rappel_regles).
+    syndic : "argumente" = compromis maximin (compromis), justifié, proposé dès que la discussion
+      s'enlise (ou aux 2/3 au plus tard) ; "simple" = l'ancien syndic (option la plus ambitieuse
+      de la zone, aux 2/3, sans argument).
     Renvoie (dialogue, infos) ; dialogue = [(nom, texte, accord_signale)]."""
+    if syndic not in SYNDICS:
+        raise ValueError(f"Syndic inconnu : {syndic}")
     profils = [profil(p, e, R) for p, e in zip(agents, enjeux)]
     zone = zone_groupe(agents, profils, R)
     noms = [f"{p['prenom']} {p['nom']}" for p in agents]
@@ -420,7 +499,7 @@ def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=30, mediateur
                                connaissance=connaissance, souvenirs=(souvenirs or {}).get(nom, ""),
                                portrait=portrait)
                 for k, (nom, p, e, pr) in enumerate(zip(noms, agents, enjeux, profils))}
-    dialogue, tour_syndic = [], None
+    dialogue, tour_syndic, motif_syndic, offre = [], None, None, None
     notes = {}                                    # aide au calcul, remise après le syndic
     defauts = {"autres_locuteurs": 0, "recopie": 0, "auto_adresse": 0}
 
@@ -436,19 +515,27 @@ def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=30, mediateur
             dire(f"{p['prenom']} {p['nom']}", texte, acc)
     else:
         moment_syndic = (2 * tours) // 3
+        offre = compromis(list(agents), profils, zone, R) if syndic == "argumente" else (zone[0] if zone else None)
+        fenetre = 2 * len(agents)
         for tour in range(tours):
-            if mediateur and tour_syndic is None and tour >= moment_syndic and zone:
-                dire(SYNDIC, intervention_syndic(list(agents), zone[0], R), False)
+            enlise = syndic == "argumente" and tour >= 2 * fenetre and _enlisement(dialogue, noms, fenetre)
+            if mediateur and tour_syndic is None and (tour >= moment_syndic or enlise) and offre:
+                texte_s = (intervention_argumentee(list(agents), profils, offre, R) if syndic == "argumente"
+                           else intervention_syndic(list(agents), offre, R))
+                dire(SYNDIC, texte_s, False)
                 tour_syndic = len(dialogue)
+                motif_syndic = "enlisement" if enlise and tour < moment_syndic else "deux_tiers"
                 if aide:
-                    notes = {n: aide_calcul(q, pr, zone[0], R) for n, q, pr in zip(noms, agents, profils)}
+                    notes = {n: aide_calcul(q, pr, offre, R) for n, q, pr in zip(noms, agents, profils)}
             k = tour % len(agents)
             p, nom = agents[k], noms[k]
             msgs = messages_pour(nom, dialogue, debut=(tour == 0), noms_visibles=len(agents) > 2)
+            if msgs[-1]["role"] != "user":
+                msgs.append({"role": "user", "content": ""})
             if nom in notes:
-                if msgs[-1]["role"] != "user":
-                    msgs.append({"role": "user", "content": ""})
                 msgs[-1]["content"] += "\n\n" + notes[nom]
+            if rappels:
+                msgs[-1]["content"] += "\n\n" + rappel_regles(p, profils[k], R)
             if tour >= tours - len(agents):
                 msgs[-1]["content"] += ("\n\n[Indication : la conversation doit se conclure. Si vous êtes "
                                         "d'accord sur une proposition précise, dis-le et termine par [ACCORD] ; "
@@ -468,7 +555,9 @@ def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=30, mediateur
     infos = {"profils": profils, "zone": zone, "accord_signale": conclu,
              "syndic": tour_syndic is not None, "tour_syndic": tour_syndic,
              "tour_accord": len(dialogue) if conclu else None, "consignes": systemes,
-             "defauts": defauts, "aide_calcul": bool(aide and mediateur)}
+             "defauts": defauts, "aide_calcul": bool(aide and mediateur),
+             "rappels": bool(rappels), "syndic_style": syndic, "motif_syndic": motif_syndic,
+             "offre_syndic": offre}
     if len(agents) == 2:                                      # noms historiques (bilan, ancien code)
         infos["profil_a"], infos["profil_b"] = profils
     return dialogue, infos
