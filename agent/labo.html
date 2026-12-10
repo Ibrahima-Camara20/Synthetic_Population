@@ -42,6 +42,12 @@ h1,h2,h3,h4{font-family:var(--serif);font-weight:600;margin:0;letter-spacing:-.0
 :focus-visible{outline:2px solid var(--navy);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 details summary{cursor:pointer}
+details.plus{margin-top:16px}
+details.plus>summary{font-family:var(--serif);font-size:16px;color:var(--encre2);padding:4px 0}
+details.plus>summary:hover{color:var(--encre)}
+details.plus[open]>summary{margin-bottom:8px}
+.variantes.compact :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(11),:nth-child(12),:nth-child(13)){display:none}
+.etats .msg{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* ===================== SOMMAIRE (barre latérale) ===================== */
 aside{border-right:1px solid var(--filet);padding:28px 0 32px;overflow:auto;height:100vh;position:sticky;top:0}
@@ -422,19 +428,15 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
   <div class="marque">
     <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><g fill="var(--filet2)"><circle cx="6" cy="6" r="1.7"/><circle cx="17" cy="6" r="1.7"/><circle cx="28" cy="6" r="1.7"/><circle cx="6" cy="17" r="1.7"/><circle cx="28" cy="17" r="1.7"/><circle cx="6" cy="28" r="1.7"/><circle cx="17" cy="28" r="1.7"/><circle cx="28" cy="28" r="1.7"/></g><path d="M9.5 20.5 17 13l7.5 7.5" fill="none" stroke="var(--navy)" stroke-width="1.6"/><circle cx="9.5" cy="20.5" r="3" fill="var(--pour)"/><circle cx="24.5" cy="20.5" r="3" fill="var(--contre)"/><circle cx="17" cy="13" r="2.4" fill="var(--navy)"/></svg>
     <h1>Labo des agents</h1>
-    <p>Négociation entre agents issus de la population synthétique</p>
   </div>
   <nav>
-    <div class="groupe">Le dispositif</div>
-    <button data-vue="population" class="actif">Population</button>
-    <button data-vue="scenario">Scénario</button>
-    <div class="groupe">Les expériences</div>
-    <button data-vue="lancer">Lancer</button>
-    <button data-vue="experiences">Expériences</button>
+    <button data-vue="lancer" class="actif">Jouer une scène</button>
     <button data-vue="scenes">Scènes jouées</button>
-    <div class="groupe">Les résultats</div>
-    <button data-vue="stats">Statistiques</button>
-    <button data-vue="analyses">Analyses</button>
+    <button data-vue="experiences">Expériences</button>
+    <button data-vue="stats">Résultats</button>
+    <div class="groupe">Dispositif</div>
+    <button data-vue="population">Population</button>
+    <button data-vue="scenario">Scénario</button>
   </nav>
   <div class="etats">
     <div class="etat-modele" data-etat="modele" role="status"><span class="voyant"></span><span class="txt"><b>Modèle</b><span class="msg">Vérification…</span></span></div>
@@ -446,49 +448,48 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
 <div class="tiroir" id="proto">
   <button class="fermer" onclick="fermerProtocole()" aria-label="Fermer">×</button>
   <h3>Protocole</h3>
-  <p class="aide">Les réglages de la scène et du modèle. Ils s'appliquent à la prochaine scène, série ou expérience lancée.</p>
+  <p class="aide">S'applique à la prochaine scène, série ou expérience.</p>
   <div class="titre-section">Scène</div>
-  <div class="champ"><label for="mode">Mode</label>
-    <select id="mode"><option value="negociation">Négociation</option><option value="debat">Débat</option></select></div>
   <div class="champ"><label for="taille">Agents par scène</label>
     <select id="taille"><option value="2">Deux agents</option><option value="3">Trois agents (négociation)</option></select></div>
+  <div class="champ"><label for="tours">Répliques max <span id="v-tours" class="mono"></span></label><input id="tours" type="range" min="4" max="60" step="2" value="30"></div>
   <label class="case"><input id="mediateur" type="checkbox" checked>Médiateur (syndic)</label>
-  <label class="case" title="Chaque agent connaît ce que tout voisin observe des autres : logement, foyer, métier, impression de niveau de vie (jamais le revenu ni la marge)"><input id="connaissance" type="checkbox">Connaissance des voisins</label>
-  <div class="champ" style="margin-top:6px"><label for="portrait">Portrait de personnalité</label>
-    <select id="portrait" title="Comment la personnalité est décrite dans la fiche de l'agent"><option value="marques">Traits marqués seulement</option><option value="gradue">Les 5 traits, gradués</option><option value="items">5 traits + réponses au questionnaire</option></select></div>
   <label class="case"><input id="juger" type="checkbox">Faire évaluer par le juge</label>
-  <div class="champ" style="margin-top:8px"><label for="tours">Répliques max <span id="v-tours" class="mono"></span></label><input id="tours" type="range" min="4" max="60" step="2" value="30"></div>
 
   <div class="titre-section">Modèle</div>
   <div class="champ"><label for="backend">Backend</label>
     <select id="backend"><option>test</option><option>ollama</option><option>openai</option><option>anthropic</option></select></div>
   <div class="champ"><label for="modele">Modèle</label><input id="modele" type="text"></div>
   <div class="etat-modele" data-etat="modele" role="status"><span class="voyant"></span><span class="txt"><span class="msg">Vérification…</span></span></div>
-  <div class="champ"><label for="temperature">Température <span id="v-temp" class="mono"></span></label><input id="temperature" type="range" min="0" max="1.5" step="0.1" value="0.9"></div>
-  <div class="champ"><label for="etiquette">Étiquette de l'essai</label><input id="etiquette" type="text" placeholder="ex. prompt v2"></div>
+
+  <div class="titre-section">Voix</div>
+  <div class="etat-modele" data-etat="voix" role="status"><span class="voyant"></span><span class="txt"><span class="msg">Vérification…</span></span></div>
+  <label class="case"><input id="voix_auto" type="checkbox">Lire chaque nouvelle scène</label>
+
   <details class="avance" id="avance">
     <summary>Réglages avancés</summary>
+    <div class="champ"><label for="mode">Mode</label>
+      <select id="mode"><option value="negociation">Négociation</option><option value="debat">Débat</option></select></div>
+    <label class="case" title="Chaque agent connaît ce que tout voisin observe des autres : logement, foyer, métier, impression de niveau de vie (jamais le revenu ni la marge)"><input id="connaissance" type="checkbox">Connaissance des voisins</label>
+    <div class="champ" style="margin-top:6px"><label for="portrait">Portrait de personnalité</label>
+      <select id="portrait" title="Comment la personnalité est décrite dans la fiche de l'agent"><option value="marques">Traits marqués seulement</option><option value="gradue">Les 5 traits, gradués</option><option value="items">5 traits + réponses au questionnaire</option></select></div>
+    <div class="champ"><label for="temperature">Température <span id="v-temp" class="mono"></span></label><input id="temperature" type="range" min="0" max="1.5" step="0.1" value="0.9"></div>
+    <div class="champ"><label for="etiquette">Étiquette de l'essai</label><input id="etiquette" type="text" placeholder="ex. prompt v2"></div>
+    <div class="champ"><label for="graine">Graine du groupe automatique</label><input id="graine" type="number" value="0"></div>
     <div class="champ"><label for="base_url">URL de l'API <span>optionnel</span></label><input id="base_url" type="text" placeholder="vide pour Ollama en local"></div>
     <div class="champ"><label for="max_tokens">Longueur max. d'une réplique <span>tokens</span></label><input id="max_tokens" type="number" value="400" step="100"></div>
     <label class="case"><input id="sans_reflexion" type="checkbox" checked>Sans réflexion (Qwen)</label>
     <div class="champ" style="margin-top:10px"><label for="modele_juge">Modèle du juge <span>vide : le même</span></label><input id="modele_juge" type="text" placeholder="ex. un modèle plus gros"></div>
   </details>
-
-  <div class="titre-section">Voix</div>
-  <div class="etat-modele" data-etat="voix" role="status"><span class="voyant"></span><span class="txt"><span class="msg">Vérification…</span></span></div>
-  <label class="case"><input id="voix_auto" type="checkbox">Lire chaque nouvelle scène</label>
-  <div class="aide" style="margin:2px 6px 0">La clé est lue dans <code>agent/cle_elevenlabs.txt</code> (exclu de Git), jamais saisie ici.</div>
-
 </div>
 
 <main>
   <!-- ======================= POPULATION ======================= -->
-  <section class="vue actif" id="v-population">
+  <section class="vue" id="v-population">
     <div class="entete">
       <div><h2>Population</h2><p id="pop-resume"></p></div>
       <div class="segment" id="pop-seg"><button data-v="elig" class="actif">Éligibles</button><button data-v="tous">Tous</button></div>
     </div>
-    <p class="chapo">Les 500 individus reconstruits à partir des 729 cellules marginales, chacun doté d'un profil de personnalité et d'un enjeu financier dans la copropriété. C'est le réservoir dans lequel les scènes puisent leurs agents.</p>
     <div class="filtres">
       <input id="f-texte" type="text" placeholder="Rechercher un nom, un métier…">
       <select id="f-revenu"><option value="">Revenu : tous</option><option value="modeste">modeste</option><option value="moyen">moyen</option><option value="aise">aisé</option></select>
@@ -519,7 +520,6 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
         <button class="btn" id="cfg-reset">Rétablir les valeurs du code</button>
       </div>
     </div>
-    <p class="chapo">Le cadre commun à toutes les scènes : la situation présentée aux agents, le budget des travaux, les marges secrètes de négociation et les objectifs de départ. Modifier ces valeurs ne touche pas au code : elles accompagnent chaque scène dans le journal.</p>
     <div id="cfg-erreur"></div>
 
     <div class="grille-cfg">
@@ -570,12 +570,11 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
     </div>  </section>
 
   <!-- ======================= LANCER ======================= -->
-  <section class="vue" id="v-lancer">
+  <section class="vue actif" id="v-lancer">
     <div class="entete">
-      <div><h2>Lancer</h2><p id="titre-scenario"></p></div>
+      <div><h2>Jouer une scène</h2><p id="titre-scenario"></p></div>
       <div class="segment" id="mode-seg"><button data-v="une" class="actif">Une scène</button><button data-v="serie">Série</button></div>
     </div>
-    <p class="chapo">Une scène met face à face deux ou trois agents qui doivent s'entendre sur une proposition de travaux. Chacun ignore la marge de l'autre. Le dialogue s'affiche au fur et à mesure, puis le résultat est confronté aux marges.</p>
 
     <div class="protocole"><p><span class="quoi">Protocole</span><span class="proto-texte">…</span></p>
       <button class="btn" onclick="ouvrirProtocole()">Modifier</button></div>
@@ -586,8 +585,6 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
       </div>
       <span style="color:var(--encre2)">ou</span>
       <button class="btn" id="auto-btn">Groupe automatique</button>
-      <span style="color:var(--encre2);font-size:12.5px">graine</span>
-      <input id="graine" type="number" value="0" style="width:80px">
     </div>
     <div class="cartes-agents" id="cartes"></div>
     <div id="zone-bandeau"></div>
@@ -610,10 +607,9 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
     <div class="entete">
       <div><h2>Expériences</h2><p>Comparer des réglages à agents constants</p></div>
     </div>
-    <p class="chapo">Une expérience fait jouer les mêmes groupes d'agents par plusieurs variantes de réglages. Comme les agents ne changent pas, l'écart observé vient des réglages, et la comparaison appariée dit s'il est réel ou dû au hasard.</p>    <div class="protocole"><p><span class="quoi">Protocole</span><span class="proto-texte">…</span></p>
+<div class="protocole"><p><span class="quoi">Protocole</span><span class="proto-texte">…</span></p>
       <button class="btn" onclick="ouvrirProtocole()">Modifier</button></div>
     <div class="carte" style="padding:20px 22px">
-      <p class="note" style="margin:0 0 14px">Chaque variante joue tous les groupes tirés, autant de fois que demandé, dans un ordre aléatoire. La première variante sert de <b>référence</b> : les autres lui sont comparées.</p>
       <div class="form-exp">
         <div class="champ"><label for="ex-nom">Nom de l'expérience</label><input id="ex-nom" type="text" placeholder="ex. effet du médiateur"></div>
         <div class="champ"><label for="ex-tirage">Paires d'agents</label><select id="ex-tirage"></select></div>
@@ -621,10 +617,11 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
         <div class="champ"><label for="ex-rep">Répétitions</label><input id="ex-rep" type="number" value="1" min="1" max="10"></div>
         <div class="champ"><label for="ex-graine">Graine</label><input id="ex-graine" type="number" value="0"></div>
       </div>
-      <div style="overflow:auto"><table class="variantes"><thead><tr><th>Variante</th><th>Mode</th><th>Agents</th><th>Backend</th><th>Modèle</th><th>T°</th><th>Répliques</th><th>Syndic</th><th>Voisins connus</th><th>Portrait</th><th>Marge contre %</th><th>partagé %</th><th>pour %</th><th></th></tr></thead>
+      <div style="overflow:auto"><table class="variantes compact" id="ex-table"><thead><tr><th>Variante</th><th>Mode</th><th>Agents</th><th>Backend</th><th>Modèle</th><th>T°</th><th>Répliques</th><th>Syndic</th><th>Voisins connus</th><th>Portrait</th><th>Marge contre %</th><th>partagé %</th><th>pour %</th><th></th></tr></thead>
         <tbody id="ex-variantes"></tbody></table></div>
       <div class="barre-lancer" style="margin-top:12px">
         <button class="btn" id="ex-ajout">+ Variante</button>
+        <button class="btn" id="ex-colonnes">Toutes les colonnes</button>
         <span class="aide" id="ex-total" style="margin:0"></span>
         <span style="flex:1"></span>
         <button class="btn danger" id="ex-stop" style="display:none">■ Arrêter</button>
@@ -634,7 +631,6 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
     </div>
 
     <h3 class="sec">Résultats</h3>
-    <p class="chapo" style="font-size:15px">Chaque bloc ci-dessous s'exporte pour le rapport : <b>LaTeX</b> copie le tableau en <code>tabular</code>, <b>PNG</b> enregistre la figure.</p>
     <div class="barre-lancer" style="margin-bottom:12px"><select id="ex-liste"></select><button class="btn" id="ex-csv">Exporter CSV</button></div>
     <div id="ex-resultats"></div>
   </section>
@@ -642,7 +638,6 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
   <!-- ======================= SCÈNES ======================= -->
   <section class="vue" id="v-scenes">
     <div class="entete"><div><h2>Scènes jouées</h2><p id="sc-resume"></p></div></div>
-    <p class="chapo">Le journal complet, scène par scène : la transcription, le résultat, les consignes exactes reçues par chaque agent et la configuration en vigueur. De quoi rejouer ou vérifier n'importe quelle scène.</p>
     <div class="deux">
       <div class="carte liste-cadre"><div class="liste-recherche"><input id="sc-cherche" type="search" placeholder="Filtrer par agent, modèle, variante…"></div><div class="liste" id="sc-liste"></div></div>
       <div id="sc-detail"></div>
@@ -652,18 +647,13 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
   <!-- ======================= STATS ======================= -->
   <section class="vue" id="v-stats">
     <div class="entete">
-      <div><h2>Statistiques</h2><p id="st-resume"></p></div>
+      <div><h2>Résultats</h2><p id="st-resume"></p></div>
       <div style="display:flex;gap:8px"><button class="btn" id="csv">Exporter CSV</button><button class="btn" id="vider">Vider le journal</button></div>
     </div>
-    <p class="chapo">L'ensemble du journal agrégé, avec un intervalle de confiance sur chaque proportion. À utiliser pour explorer ; pour conclure, préférez une expérience, qui compare à agents constants.</p>
     <div id="st-contenu"></div>
-  </section>
-  <!-- ======================= ANALYSES ======================= -->
-  <section class="vue" id="v-analyses">
-    <div class="entete">
-      <div><h2>Analyses</h2><p id="an-resume"></p></div>
-    </div>
-    <p class="chapo">Ce que la position et la personnalité des agents changent au déroulement de la négociation : qui cède, et à quelles conditions.</p>    <div id="an-contenu"></div>
+    <h3 class="sec">Personnalité et négociation</h3>
+    <p class="note" id="an-resume" style="margin:0 0 10px"></p>
+    <div id="an-contenu"></div>
   </section>
 </main>
 
@@ -842,9 +832,8 @@ function montrer(v){
   $$("nav button").forEach(b => b.classList.toggle("actif", b.dataset.vue === v));
   $$(".vue").forEach(s => s.classList.toggle("actif", s.id === "v-" + v));
   if (v === "scenes") chargerScenes();
-  if (v === "stats") chargerStats();
+  if (v === "stats"){ chargerStats(); chargerAnalyses().catch(e => $("#an-contenu").innerHTML = `<div class="carte vide">Analyses indisponibles : ${esc(e.message)}</div>`) }
   if (v === "experiences") chargerExperiences();
-  if (v === "analyses") chargerAnalyses();
 }
 
 /* ---------- réglages ---------- */
@@ -1271,6 +1260,17 @@ function defautsForme(r){
   if (c.auto_adresse) l.push(`${c.auto_adresse} fois l'agent s'adressait à lui-même (retiré)`);
   return l.length ? " : " + l.join(", ") : "";
 }
+const replie = (titre, html) => html ? `<details class="plus"><summary>${titre}</summary>${html}</details>` : "";
+function alertes(r){
+  const l = [], d = r.accord_details || {};
+  if (d.incertain) l.push(`Accord à relire : le secrétaire et la dernière proposition (réplique ${d.mots_cles?.replique ?? "?"}) ne retiennent pas les mêmes postes${r.methode_extraction === "mots_cles_accord" ? " ; la réplique qui signale l'accord l'emporte" : ""}.`);
+  if (d.urgent_etale) l.push("Urgent étalé par les agents, contre la règle : ramené à un paiement immédiat pour le calcul.");
+  if ((r.fuites_marge || []).some(x => x)) l.push(`Limite secrète annoncée par ${r.noms.filter((n, i) => r.fuites_marge[i]).map(esc).join(", ")}.`);
+  if (r.offre_syndic_refusee) l.push("La proposition du syndic respectait la marge de chacun, mais a été refusée.");
+  const f = defautsForme(r); if (f) l.push("Défauts de forme corrigés" + f + ".");
+  if (!l.length) return "";
+  return `<div class="bandeau alerte" style="margin-top:10px;display:block">${l.length === 1 ? l[0] : `<b>À vérifier</b><ul style="margin:4px 0 0;padding-left:18px">${l.map(x => `<li>${x}</li>`).join("")}</ul>`}</div>`;
+}
 function verdict(r){
   if (r.erreur) return `<div class="bandeau alerte" style="margin-top:16px">${esc(r.erreur)}</div>`;
   if (r.mode !== "negociation") return `<div class="verdict">
@@ -1290,16 +1290,12 @@ function verdict(r){
     <div class="carte"><small>Accord</small><b>${ouinon(r.accord)}</b><div class="detail">${r.tour_accord ? "à la réplique " + r.tour_accord : r.zone_vide ? "zone d'accord vide" : ""}</div></div>
     <div class="carte"><small>Dans les marges</small><b>${ouinon(r.coherent)}</b><div class="detail">${det}</div></div>
     <div class="carte"><small>Syndic</small><b>${r.mediateur ? "intervenu" : "non"}</b><div class="detail">${r.tour_syndic ? "après la réplique " + r.tour_syndic : ""}</div></div>
-    <div class="carte"><small>Position dans la zone</small><b class="mono">${r.position_zone != null ? r.position_zone.toFixed(2) : "—"}</b><div class="detail">0 = option la plus modeste, 1 = la plus ambitieuse</div></div></div>
+    <div class="carte"><small>Position dans la zone</small><b class="mono">${r.position_zone != null ? r.position_zone.toFixed(2) : "—"}</b><div class="detail">0 modeste · 1 ambitieuse</div></div></div>
     ${r.proposition_finale ? `<div class="bandeau info" style="margin:12px 0 0;display:block"><b>Proposition retenue :</b> ${esc(r.proposition_finale)}
       <span style="opacity:.7;font-size:12px">(extraite par ${{secretaire:"le secrétaire de séance", mots_cles:"mots-clés", mots_cles_accord:"la réplique qui signale l'accord", script:"le script de test"}[r.methode_extraction] || "—"})</span></div>
-      ${jauges ? `<div class="carte" style="padding:14px 18px;margin-top:10px">${jauges}<div class="aide" style="margin-top:8px">Zone verte : ce que l'agent peut accepter ; trait : la hausse retenue.</div></div>` : ""}` : ""}
-    <div class="aide" style="margin-top:6px">Zone d'accord : ${r.zone_taille ?? "—"} option(s) · ${r.duree_s} s · ${r.mal_formees ?? 0} défaut(s) de forme${defautsForme(r)}</div>
-    ${r.offre_syndic_refusee ? `<div class="bandeau alerte" style="margin-top:8px">La proposition du syndic respectait la marge de chacun, mais elle n'a pas été acceptée.</div>` : ""}
-    ${r.accord_details?.incertain ? `<div class="bandeau alerte" style="margin-top:8px">Accord à relire : le secrétaire de séance et la relecture de la dernière proposition (réplique ${r.accord_details.mots_cles?.replique ?? "?"}) ne retiennent pas les mêmes postes.${r.methode_extraction === "mots_cles_accord" ? " La proposition de la réplique qui signale l'accord a été retenue." : ""}</div>` : ""}
-    ${r.accord_details?.urgent_etale ? `<div class="bandeau alerte" style="margin-top:8px">Les agents ont étalé les réparations urgentes, contrairement à la règle (elles se paient tout de suite) : l'accord a été ramené à la règle pour le calcul des hausses.</div>` : ""}
-    ${(r.fuites_marge || []).some(x => x) ? `<div class="bandeau alerte" style="margin-top:8px">Limite secrète annoncée par : ${r.noms.filter((n, i) => r.fuites_marge[i]).map(esc).join(", ")}.</div>` : ""}
-    ${trajectoire(r)}${credibilite(r)}`;
+      ${jauges ? `<div class="carte" style="padding:14px 18px;margin-top:10px">${jauges}<div class="aide" style="margin-top:8px">Zone verte : ce que l'agent peut accepter ; trait : la hausse retenue. ${r.zone_taille ?? "—"} option(s) d'accord possibles · ${r.duree_s} s.</div></div>` : ""}` : ""}
+    ${alertes(r)}
+    ${credibilite(r)}${replie("Trajectoire des propositions", trajectoire(r))}`;
 }
 
 /* ---------- trajectoire des propositions : qui a proposé quoi, et qui a cédé ---------- */
@@ -1626,9 +1622,8 @@ function voirScene(k){
     ${verdict({...s, mode: s.mode || "ancien", dialogue: dial})}
     <h3 class="sec">La scène</h3>
     <div class="carte dialogue" id="sc-dlg">${dial.length ? transcription(dial, s.noms, s.erreur ? null : s.scene_id, s.positions) : `<div class="ecrit">Aucune réplique.</div>`}</div>
-    ${s.consignes ? `<details style="margin-top:12px;color:var(--encre2);font-size:13px"><summary style="cursor:pointer">Consignes envoyées aux agents</summary>
-      ${Object.entries(s.consignes).map(([n, c]) => `<h3 style="font-size:16px;margin-top:14px;color:var(--encre)">${esc(n)}</h3><pre class="fiche">${esc(c)}</pre>`).join("")}</details>` : ""}
-    <details style="margin-top:8px;color:var(--encre2);font-size:13px"><summary style="cursor:pointer">Zone d'accord, contrôles et configuration</summary>
+    <details class="plus" style="font-size:13px;color:var(--encre2)"><summary>Consignes et configuration</summary>
+      ${Object.entries(s.consignes || {}).map(([n, c]) => `<h3 style="font-size:16px;margin-top:14px;color:var(--encre)">${esc(n)}</h3><pre class="fiche">${esc(c)}</pre>`).join("")}
       <pre class="fiche">${esc(JSON.stringify({zone: s.zone, controles: s.controles, option: s.option, plafonds: s.plafonds, hausses: s.hausses, mode_agents: s.mode_agents, experience: s.experience, unite: s.unite, config: s.config}, null, 2))}</pre></details>`;
   if ($("#sc-dlg .ecoute")) preparerEcoute($("#sc-dlg"));
 }
@@ -1737,17 +1732,18 @@ async function chargerStats(){
     <div class="kpis">
       ${kpi("Scènes", m.scenes, `${m.negociations} en négociation${m.erreurs ? `, ${m.erreurs} en erreur` : ""}${m.interrompues ? `, ${m.interrompues} arrêtée(s)` : ""}${m.scenes_mal_formees ? `, ${pct(m.scenes_mal_formees.p)} mal formées` : ""}`)}
       ${kpi("Taux d'accord", pct(m.accord?.p), icTexte(m.accord))}
-      ${kpi("Accord si zone", pct(m.accord_zone?.p), icTexte(m.accord_zone))}
       ${kpi("Dans les marges", pct(m.coherent?.p), icTexte(m.coherent))}
-      ${kpi("Sans syndic", pct(m.sans_mediateur?.p), icTexte(m.sans_mediateur))}
-      ${kpi("Accord / zone vide", pct(m.accord_zone_vide?.p), m.accord_zone_vide ? `${icTexte(m.accord_zone_vide)} · cible 0 %` : "aucune scène à zone vide")}
       ${kpi("Accords valides", pct(m.accords_valides?.p), m.accords_valides ? `${icTexte(m.accords_valides)} · scène crédible` : "aucun accord")}
+    </div>
+    <details class="plus"><summary>Autres indicateurs</summary><div class="kpis" style="margin-top:10px">
+      ${kpi("Accord si zone", pct(m.accord_zone?.p), icTexte(m.accord_zone))}
+      ${kpi("Accord / zone vide", pct(m.accord_zone_vide?.p), m.accord_zone_vide ? `${icTexte(m.accord_zone_vide)} · cible 0 %` : "aucune scène à zone vide")}
+      ${kpi("Sans syndic", pct(m.sans_mediateur?.p), icTexte(m.sans_mediateur))}
       ${kpi("Offre acceptable refusée", pct(m.offre_refusee?.p), m.offre_refusee ? `${icTexte(m.offre_refusee)} · cible 0 %` : "aucune scène avec syndic depuis ce contrôle")}
       ${kpi("Fuite de marge", pct(m.fuite_marge?.p), m.fuite_marge ? `${icTexte(m.fuite_marge)} · un agent annonce sa limite` : "aucune scène depuis ce contrôle")}
       ${kpi("Note du juge", m.note_fidelite ? m.note_fidelite.moy.toFixed(1) + " / 5" : "—", m.scenes_jugees ? `fidélité moyenne sur ${m.scenes_jugees} scène(s) jugée(s)${m.note_coherence ? `, cohérence ${m.note_coherence.moy.toFixed(1)}` : ""}` : "active le juge dans la barre latérale")}
-    </div>
+    </div></details>
     <h3 class="sec">Comparer les scènes</h3>
-    <p class="note" style="margin:0 0 10px">Choisissez un ou plusieurs critères : le tableau ci-dessous découpe le journal selon ces critères.</p>
     <div class="puces">${Object.entries(GROUPES).map(([k, v]) => `<button class="puce ${groupe.includes(k) ? "actif" : ""}" data-g="${k}">${v}</button>`).join("")}</div>
     <div style="height:14px"></div>
     ${g.length ? fig("tableau", "Mesures selon " + groupe.map(x => GROUPES[x]).join(" et "), `<div style="overflow:auto"><table><thead><tr>
@@ -1757,15 +1753,16 @@ async function chargerStats(){
          <td>${moy(r.position_zone)}</td><td>${moy(r.duree_s, x => x.toFixed(1), " s")}</td></tr>`).join("")}</tbody></table></div>`,
        lecture("la barre donne le taux observé, le trait son intervalle de confiance à 95 % (méthode de Wilson). Deux groupes dont les intervalles se recouvrent largement ne sont pas départagés : jouez plus de scènes, ou passez par une expérience, qui compare sur les mêmes groupes d'agents."),
        champ(`les ${m.scenes} scènes du journal retenues par les filtres ci-dessus.`)) : ""}
-    <h3 class="sec">Le journal</h3>
+    <details class="plus"><summary>Toutes les scènes du journal (${d.scenes.length})</summary>
     ${fig("tableau", "Toutes les scènes enregistrées", `<div class="tableau-wrap" style="max-height:460px"><table><thead><tr><th>Date</th><th>Agents</th><th>Mode</th><th>Modèle</th><th>T°</th><th>Étiquette</th><th>Variante</th><th>Accord</th><th>Marges</th><th>Valide</th><th>Syndic</th><th>Zone</th><th>Proposition</th><th>Durée</th></tr></thead>
       <tbody>${d.scenes.map(s => `<tr><td class="mono">${s.date.replace("T", " ")}</td><td>${esc(s.agents)}</td><td>${MODES[s.mode] || s.mode}</td><td>${esc(s.modele_complet)}</td><td class="mono">${s.temperature}</td>
         <td>${esc(s.etiquette || "")}</td><td>${esc(s.variante || "")}</td><td>${s.erreur ? '<span class="non">' + (s.erreur === "Interrompue" ? "arrêtée" : "erreur") + '</span>' : ouinon(s.accord)}</td><td>${ouinon(s.coherent)}</td><td>${ouinon(s.valide)}</td><td>${s.mediateur ? "oui" : "non"}</td>
         <td class="mono">${s.zone_taille ?? "—"}</td><td style="white-space:normal;min-width:220px">${esc(s.proposition_finale || "")}</td><td class="mono">${s.duree_s} s</td></tr>`).join("")}</tbody></table></div>`,
-      champ(`${d.scenes.length} scène(s), de la plus récente à la plus ancienne.`))}`;
+      champ(`${d.scenes.length} scène(s), de la plus récente à la plus ancienne.`))}</details>`;
   $$("[data-f]").forEach(b => b.onclick = () => { const l = filtres[b.dataset.f], v = b.dataset.v; l.includes(v) ? l.splice(l.indexOf(v), 1) : l.push(v); chargerStats() });
   $$("[data-g]").forEach(b => b.onclick = () => { const v = b.dataset.g; groupe.includes(v) ? groupe = groupe.filter(x => x !== v) : groupe.push(v); chargerStats() });
 }
+$("#ex-colonnes").onclick = () => { const t = $("#ex-table").classList.toggle("compact"); $("#ex-colonnes").textContent = t ? "Toutes les colonnes" : "Colonnes essentielles" };
 $("#csv").onclick = () => DERNIER && telecharger(DERNIER.scenes, "scenes_labo.csv");
 $("#vider").onclick = async () => {
   if (!await confirmer("Vider le journal ?", "Toutes les scènes disparaîtront des statistiques. Une copie de sauvegarde est gardée dans le dossier scenes/.", "Vider le journal")) return;
