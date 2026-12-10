@@ -144,7 +144,7 @@ def main():
     ap.add_argument("--taille", type=int, default=2, choices=[2, 3])
     ap.add_argument("--ag", type=int, default=len(SUITE_AG), help="nombre d'AG par campagne")
     ap.add_argument("--memoire", default="aucune,complete", help="conditions de mémoire, séparées par des virgules")
-    ap.add_argument("--connaissance", default="0", help="0, 1 ou 0,1")
+    ap.add_argument("--connaissance", default="1", help="1 (par défaut : les voisins se connaissent), 0, ou 0,1 pour comparer")
     ap.add_argument("--portrait", default="marques", choices=["marques", "gradue", "items"])
     ap.add_argument("--tirage", default="opposes_zone", choices=["opposes_zone", "opposes", "aleatoire"])
     ap.add_argument("--graine", type=int, default=0)

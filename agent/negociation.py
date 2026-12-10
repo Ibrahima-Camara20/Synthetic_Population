@@ -181,7 +181,7 @@ def _presenter(autres):
     return "; ".join(un(a) for a in autres[:-1]) + " ; et " + un(autres[-1])
 
 
-def consigne(p, autres, e, prof, scenario, commence=False, R=REGLES_DEFAUT, connaissance=0, souvenirs="", portrait="marques"):
+def consigne(p, autres, e, prof, scenario, commence=False, R=REGLES_DEFAUT, connaissance=1, souvenirs="", portrait="marques"):
     """Prompt système d'un agent. `autres` : la ou les autres personas (une seule = scène à deux).
     connaissance : 0 = l'agent ne connaît de ses voisins que nom et âge ; 1 = il connaît aussi
     ce que tout voisin observe (voir memoire.py).
@@ -482,7 +482,7 @@ def _conclu(dialogue, noms):
 
 
 def jouer_groupe(agents, enjeux, client, nettoyer, scenario, tours=30, mediateur=True, verbeux=True,
-                 rappel=None, R=REGLES_DEFAUT, aide=True, connaissance=0, souvenirs=None, portrait="marques",
+                 rappel=None, R=REGLES_DEFAUT, aide=True, connaissance=1, souvenirs=None, portrait="marques",
                  rappels=True, syndic="argumente"):
     """Négociation entre 2 agents ou plus ; le premier commence, puis chacun parle à tour de rôle.
     rappels : rappel privé des règles avant chaque réplique (rappel_regles).

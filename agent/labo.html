@@ -471,7 +471,7 @@ dialog#confirmer h3{font-size:18px} dialog#confirmer p{color:var(--encre2);font-
     <summary>Réglages avancés</summary>
     <div class="champ"><label for="mode">Mode</label>
       <select id="mode"><option value="negociation">Négociation</option><option value="debat">Débat</option></select></div>
-    <label class="case" title="Chaque agent connaît ce que tout voisin observe des autres : logement, foyer, métier, impression de niveau de vie (jamais le revenu ni la marge)"><input id="connaissance" type="checkbox">Connaissance des voisins</label>
+    <label class="case" title="Chaque agent connaît ce que tout voisin observe des autres : logement, foyer, métier, impression de niveau de vie (jamais le revenu ni la marge)"><input id="connaissance" type="checkbox" checked>Connaissance des voisins</label>
     <div class="champ" style="margin-top:6px"><label for="portrait">Portrait de personnalité</label>
       <select id="portrait" title="Comment la personnalité est décrite dans la fiche de l'agent"><option value="marques">Traits marqués seulement</option><option value="gradue">Les 5 traits, gradués</option><option value="items">5 traits + réponses au questionnaire</option></select></div>
     <div class="champ"><label for="syndic">Style du syndic</label>
@@ -854,9 +854,9 @@ function majReglages(){
   $("#mediateur").parentElement.style.opacity = $("#mediateur").disabled ? .5 : 1;
   $("#connaissance").disabled = $("#mode").value !== "negociation";
   $("#connaissance").parentElement.style.opacity = $("#connaissance").disabled ? .5 : 1;
-  memo.ecrire("reglages", lireReglages());
+  memo.ecrire("reglages", {...lireReglages(), defauts_v2: true});
 }
-(function(){ const r = memo.lire("reglages", {}); CHAMPS.forEach(c => { if (r[c] === undefined) return; const e = $("#"+c); e.type === "checkbox" ? e.checked = r[c] : e.value = r[c] }) })();
+(function(){ const r = memo.lire("reglages", {}); if (!r.defauts_v2) delete r.connaissance; /* nouveau défaut : voisins connus */ CHAMPS.forEach(c => { if (r[c] === undefined) return; const e = $("#"+c); e.type === "checkbox" ? e.checked = r[c] : e.value = r[c] }) })();
 CHAMPS.forEach(c => $("#"+c).addEventListener("input", () => { majReglages(); majProtocole() }));
 $("#backend").addEventListener("change", () => { $("#modele").value = DEFAUTS[$("#backend").value]; majReglages() });
 $("#mode").addEventListener("change", () => { majReglages(); dessinerChoix() });
@@ -876,7 +876,7 @@ function majProtocole(){
     `température ${VIRG((+r.temperature).toFixed(1))}`,
     `${r.tours} répliques au plus`,
     r.mode === "negociation" ? (r.mediateur ? "syndic actif" : "sans syndic") : null,
-    r.mode === "negociation" && r.connaissance ? "agents informés de ce que l'on sait de leurs voisins" : null,
+    r.mode === "negociation" && !r.connaissance ? "voisins inconnus (nom et âge seulement)" : null,
     r.mode === "negociation" && !r.rappels ? "sans rappel des règles" : null,
     r.mode === "negociation" && r.mediateur && r.syndic === "simple" ? "ancien syndic" : null,
     r.portrait && r.portrait !== "marques" ? (r.portrait === "items" ? "portrait : 5 traits + réponses au questionnaire" : "portrait : 5 traits gradués") : null,
@@ -1550,7 +1550,7 @@ function decrire(rv){
   return [`${MODES[r.mode] || r.mode} à ${r.taille || 2} agents`, esc(modele),
     `T = ${VIRG((+r.temperature).toFixed(1))}`, `${r.tours} répliques`,
     r.mediateur ? "syndic" : "sans syndic",
-    r.connaissance ? "voisins connus" : null,
+    r.connaissance ? null : "voisins inconnus",
     r.portrait && r.portrait !== "marques" ? "portrait " + r.portrait : null,
     r.rappels === false ? "sans rappels" : null,
     r.syndic === "simple" ? "ancien syndic" : null,

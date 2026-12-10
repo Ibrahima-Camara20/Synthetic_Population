@@ -116,7 +116,7 @@ def lire_reglages(r, base=None):
     out = dict(base or {"backend": "test", "modele": None, "base_url": None, "tours": 30,
                         "temperature": 0.9, "max_tokens": 400, "sans_reflexion": True,
                         "mediateur": True, "mode": "negociation", "taille": 2, "juger": False,
-                        "modele_juge": None, "connaissance": False, "portrait": "marques",
+                        "modele_juge": None, "connaissance": True, "portrait": "marques",
                         "rappels": True, "syndic": "argumente"})
     for k, typ in REGLAGES.items():
         if k in (r or {}) and r[k] is not None:
