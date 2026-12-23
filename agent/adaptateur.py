@@ -69,6 +69,72 @@ class Interrompu(Exception):
     """Arrêt demandé depuis le labo."""
 
 
+class JugeNonIndependant(ValueError):
+    """Le juge utiliserait le modèle qu'il doit évaluer."""
+
+
+# Réglages du juge, par ordre de priorité :
+#   1. ce que le labo passe scène par scène ;
+#   2. les variables d'environnement, pour sa propre clé ;
+#   3. relais_juge.json, le relais du groupe, livré avec le projet.
+# Le fichier contient un JETON de relais, pas une clé d'API : il peut rester dans le dépôt.
+# Le relais n'autorise qu'un modèle et plafonne la consommation quotidienne ; changer le
+# jeton dans Cloudflare coupe immédiatement les anciens utilisateurs.
+FICHIER_RELAIS_JUGE = os.path.join(ICI, "relais_juge.json")
+MAX_TOKENS_JUGE = 1500        # les modèles à raisonnement consomment leur budget à réfléchir
+
+
+def relais_juge():
+    """Le relais du groupe, s'il est livré avec le projet : {backend, base_url, modele, jeton}."""
+    try:
+        with open(FICHIER_RELAIS_JUGE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+_RELAIS = relais_juge()
+JUGE_BACKEND = os.environ.get("JUGE_BACKEND") or _RELAIS.get("backend") or None
+JUGE_BASE_URL = os.environ.get("JUGE_BASE_URL") or _RELAIS.get("base_url") or None
+JUGE_MODELE = os.environ.get("JUGE_MODELE") or _RELAIS.get("modele") or None
+JUGE_JETON = os.environ.get("LLM_API_KEY_JUGE") or _RELAIS.get("jeton") or None
+
+
+def client_juge(backend, modele, base_url, backend_juge=None, modele_juge=None,
+                base_url_juge=None, sans_reflexion=True):
+    """Client du juge, en exigeant qu'il n'utilise pas le modèle des agents.
+
+    Un juge qui tourne sur le modèle qu'il évalue partage ses angles morts : il ne repère
+    pas les erreurs de calcul qu'il aurait commises lui-même, et trouve naturelles les
+    tournures qu'il produit. On refuse plutôt que de retomber en silence sur le modèle des
+    agents — une notation produite par le modèle noté n'est pas une mesure.
+    """
+    bj = backend_juge or JUGE_BACKEND or backend
+    mj = modele_juge or JUGE_MODELE
+    url = base_url_juge or JUGE_BASE_URL or base_url
+    if "test" in (backend, bj):                       # mode test : notes scriptées
+        return ClientLLM(bj, mj, url, 0.2, MAX_TOKENS_JUGE, sans_reflexion)
+    if not mj:
+        raise JugeNonIndependant(
+            "Aucun modèle de juge : renseignez modele_juge, la variable JUGE_MODELE, "
+            "ou le relais du groupe dans relais_juge.json.")
+    if (bj, mj) == (backend, modele):
+        raise JugeNonIndependant(
+            f"Juge et agents sont tous deux sur {backend} {modele}. Choisissez un autre "
+            "modèle pour le juge, de préférence d'une autre famille.")
+    # Le jeton du relais ne sert que si l'on passe bien par ce relais.
+    jeton = JUGE_JETON if (url and JUGE_BASE_URL and url == JUGE_BASE_URL) else None
+    return ClientLLM(bj, mj, url, 0.2, MAX_TOKENS_JUGE, sans_reflexion, cle=jeton)
+
+
+def description_juge(backend, modele, backend_juge=None, modele_juge=None):
+    """« openai openai/gpt-oss-120b » : ce qui sera écrit dans le journal."""
+    bj = backend_juge or JUGE_BACKEND or backend
+    mj = modele_juge or JUGE_MODELE or modele
+    return f"{bj} {mj or ''}".strip()
+
+
 # ---------------------------------------------------------------------------
 # Configuration : scénario, objectifs, critère d'éligibilité, marges
 # ---------------------------------------------------------------------------
@@ -368,7 +434,8 @@ def fiche(p):
 def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=30,
                  temperature=0.9, max_tokens=400, sans_reflexion=True, mediateur=True,
                  mode="negociation", config=None, rappel=None, arret=None,
-                 juger=False, modele_juge=None, connaissance=True, memoire="aucune", campagne=None,
+                 juger=False, modele_juge=None, backend_juge=None, base_url_juge=None,
+                 connaissance=True, memoire="aucune", campagne=None,
                  numero_ag=None, portrait="marques", rappels=True, syndic="argumente"):
     """Joue une scène et renvoie le dictionnaire décrit en tête de fichier.
 
@@ -499,8 +566,11 @@ def lancer_scene(agents, backend="test", modele=None, base_url=None, tours=30,
         res["chiffres"] = juge.verifier_chiffres(res["dialogue"], agents, ej, R)
         if juger and res["dialogue"]:
             try:
-                cj = ClientLLM(backend, modele_juge or modele, base_url, 0.2, 600, sans_reflexion)
+                cj = client_juge(backend, modele, base_url,
+                                 backend_juge, modele_juge, base_url_juge, sans_reflexion)
                 res["juge"] = juge.juger(cj, res["dialogue"], agents, cfg["scenario"])
+                res["juge"]["joueurs"] = f"{backend} {modele or ''}".strip()
+                res["juge"]["independant"] = True
             except Exception as e:                # noqa: BLE001  le juge ne doit pas faire échouer la scène
                 res["juge"] = {"erreur": f"{type(e).__name__} : {e}"}
         res["valide"] = juge.valide(res["chiffres"], res["juge"] if res["juge"] and "erreur" not in res["juge"] else None)
@@ -525,13 +595,20 @@ def _controles_groupe(repliques, agents):
             "mentions_ia": len(re.findall(r"\b(ia|intelligence artificielle|mod[eè]le de langage)\b", tout))}
 
 
-def juger_scene(ligne, df, backend, modele=None, base_url=None, sans_reflexion=True):
-    """Évalue après coup une scène du journal (avec le modèle donné)."""
+def juger_scene(ligne, df, backend, modele=None, base_url=None, sans_reflexion=True,
+                backend_juge=None, modele_juge=None, base_url_juge=None):
+    """Évalue après coup une scène du journal, avec un modèle autre que celui des agents.
+
+    `backend` et `modele` sont ceux qui ont JOUÉ la scène : ils servent à vérifier que le
+    juge en diffère, jamais à construire le client du juge."""
     agents = agents_de_scene(df, ligne)
     cfg = config_de_scene(ligne)
-    client = ClientLLM(backend, modele, base_url, 0.2, 600, sans_reflexion)
+    client = client_juge(backend, modele, base_url,
+                         backend_juge, modele_juge, base_url_juge, sans_reflexion)
     dial = [d if isinstance(d, (list, tuple)) else [d["locuteur"], d["texte"], False] for d in ligne["dialogue"]]
     ev = juge.juger(client, dial, agents, cfg["scenario"])
+    ev["joueurs"] = f"{backend} {modele or ''}".strip()
+    ev["independant"] = True
     R = regles(cfg)
     chiffres = ligne.get("chiffres") or juge.verifier_chiffres(dial, agents, [enjeux(p, cfg) for p in agents], R)
     return {**ev, "chiffres": chiffres, "valide": juge.valide(chiffres, ev)}

@@ -55,7 +55,8 @@ COLONNES = ["id", "prenom", "nom", "age_annees", "age", "sexe_fiche", "situation
 TIRAGES = ("memes", "optimisees", "opposes_zone", "opposes", "aleatoire")
 REGLAGES = {"backend": str, "modele": str, "base_url": str, "tours": int, "temperature": float,
             "max_tokens": int, "sans_reflexion": bool, "mediateur": bool, "mode": str,
-            "taille": int, "juger": bool, "modele_juge": str, "connaissance": bool, "portrait": str,
+            "taille": int, "juger": bool, "modele_juge": str, "backend_juge": str,
+            "base_url_juge": str, "connaissance": bool, "portrait": str,
             "rappels": bool, "syndic": str}
 
 # ---------------------------------------------------------------------------
@@ -116,7 +117,9 @@ def lire_reglages(r, base=None):
     out = dict(base or {"backend": "test", "modele": None, "base_url": None, "tours": 30,
                         "temperature": 0.9, "max_tokens": 400, "sans_reflexion": True,
                         "mediateur": True, "mode": "negociation", "taille": 2, "juger": False,
-                        "modele_juge": None, "connaissance": True, "portrait": "marques",
+                        "modele_juge": ad.JUGE_MODELE, "backend_juge": ad.JUGE_BACKEND,
+                        "base_url_juge": ad.JUGE_BASE_URL,
+                        "connaissance": True, "portrait": "marques",
                         "rappels": True, "syndic": "argumente"})
     for k, typ in REGLAGES.items():
         if k in (r or {}) and r[k] is not None:
@@ -126,6 +129,8 @@ def lire_reglages(r, base=None):
     out["modele"] = out["modele"] or None
     out["base_url"] = out["base_url"] or None
     out["modele_juge"] = out["modele_juge"] or None
+    out["backend_juge"] = out["backend_juge"] or None
+    out["base_url_juge"] = out["base_url_juge"] or None
     if out["taille"] not in (2, 3):
         raise ValueError("Une scène réunit deux ou trois agents.")
     if out["mode"] == "debat" and out["taille"] != 2:
@@ -334,8 +339,10 @@ def analyses():
 def juger_apres_coup(scene_id, corps):
     s = _scene(scene_id)
     reg = lire_reglages(corps.get("reglages"))
-    ev = ad.juger_scene(s, DF, reg["backend"], reg["modele_juge"] or reg["modele"], reg["base_url"],
-                        reg["sans_reflexion"])
+    # backend/modele = ceux qui ont joué ; le juge a ses propres réglages, et doit en différer.
+    ev = ad.juger_scene(s, DF, reg["backend"], reg["modele"], reg["base_url"],
+                        reg["sans_reflexion"], backend_juge=reg["backend_juge"],
+                        modele_juge=reg["modele_juge"], base_url_juge=reg["base_url_juge"])
     return juge.enregistrer(scene_id, ev)
 
 

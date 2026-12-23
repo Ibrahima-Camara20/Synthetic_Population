@@ -1,0 +1,7 @@
+{
+    "_lisezmoi": "Relais du groupe pour le juge. Ce fichier contient un JETON de relais, pas une clé d'API : le relais n'autorise qu'un modèle et plafonne la consommation par jour. Pour utiliser votre propre clé, définissez JUGE_BACKEND, JUGE_MODELE, JUGE_BASE_URL et LLM_API_KEY_JUGE : elles ont la priorité sur ce fichier.",
+    "backend": "openai",
+    "base_url": "https://juge-labo.ibrahima-camara.workers.dev/v1",
+    "modele": "openai/gpt-oss-120b",
+    "jeton": "Ibra0617262640"
+}

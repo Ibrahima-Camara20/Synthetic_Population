@@ -2,9 +2,9 @@
 Labo des agents - Ce que les agents savent les uns des autres
 =============================================================
 
-Niveau 0 (par défaut) : un agent ne connaît de ses voisins que le nom et l'âge.
+Niveau 0 (condition témoin) : un agent ne connaît de ses voisins que le nom et l'âge.
 
-Niveau 1, « l'observable » : ce que tout voisin d'immeuble finit par savoir, tiré
+Niveau 1 (par défaut), « l'observable » : ce que tout voisin d'immeuble finit par savoir, tiré
 de la fiche mais FILTRÉ :
   - donné tel quel : logement (pièces, étage), propriétaire ou locataire, depuis
     quand il habite là, foyer (seul, en couple, parent isolé), occupation (métier,

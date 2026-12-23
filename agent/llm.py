@@ -26,9 +26,16 @@ class ErreurLLM(RuntimeError):
     pass
 
 
+# Sans User-Agent, urllib s'annonce « Python-urllib/3.x » et Cloudflare rejette la requête
+# avant même de la transmettre (erreur 1010). On se présente donc honnêtement — même
+# correction que dans voix.py.
+UA = "labo-agents-ter/1.0 (projet universitaire)"
+
+
 def _post(url, entetes, corps, delai=600):
     req = urllib.request.Request(url, data=json.dumps(corps).encode("utf-8"),
-                                 headers={"Content-Type": "application/json", **entetes})
+                                 headers={"Content-Type": "application/json",
+                                          "User-Agent": UA, **entetes})
     try:
         with urllib.request.urlopen(req, timeout=delai) as r:
             return json.loads(r.read().decode("utf-8"))
@@ -46,7 +53,8 @@ def _post(url, entetes, corps, delai=600):
 
 class ClientLLM:
     def __init__(self, backend="openai", modele=None, base_url=None, temperature=0.9,
-                 max_tokens=200, sans_reflexion=False):
+                 max_tokens=200, sans_reflexion=False, cle=None):
+        """cle : clé (ou jeton de relais) à utiliser au lieu de la variable d'environnement."""
         self.backend = backend
         self.modele = modele
         self.temperature = temperature
@@ -55,7 +63,7 @@ class ClientLLM:
         if backend == "openai":
             self.base_url = (base_url or os.environ.get("LLM_BASE_URL")
                              or "https://api.openai.com/v1").rstrip("/")
-            self.cle = os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
+            self.cle = cle or os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
             if not modele:
                 raise ErreurLLM("indiquez --modele (ex. gpt-4o-mini, mistral-small-latest, llama3.1)")
         elif backend == "anthropic":
