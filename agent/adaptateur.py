@@ -81,7 +81,12 @@ class JugeNonIndependant(ValueError):
 # Le relais n'autorise qu'un modèle et plafonne la consommation quotidienne ; changer le
 # jeton dans Cloudflare coupe immédiatement les anciens utilisateurs.
 FICHIER_RELAIS_JUGE = os.path.join(ICI, "relais_juge.json")
-MAX_TOKENS_JUGE = 1500        # les modèles à raisonnement consomment leur budget à réfléchir
+# Les modèles à raisonnement consomment leur budget à réfléchir avant d'écrire. Le budget se
+# règle par famille : gpt-oss-120b tient dans 1 500 jetons, gpt-oss-20b non — un petit modèle
+# raisonne plus longuement pour arriver au même endroit, et rend une réponse vide s'il est
+# coupé en route. 4 000 laisse de la marge ; c'est un plafond, pas une consommation.
+# (Le relais applique en plus son propre plafond, voir MAX_SORTIE dans worker.js.)
+MAX_TOKENS_JUGE = int(os.environ.get("JUGE_MAX_TOKENS") or 4000)
 
 
 def relais_juge():
@@ -113,8 +118,12 @@ def client_juge(backend, modele, base_url, backend_juge=None, modele_juge=None,
     bj = backend_juge or JUGE_BACKEND or backend
     mj = modele_juge or JUGE_MODELE
     url = base_url_juge or JUGE_BASE_URL or base_url
+    # Le jeton du relais ne sert que si l'on passe bien par ce relais. Il se calcule avant
+    # le raccourci « test » : une scène jouée en mode test peut être notée par un vrai juge,
+    # et sans le jeton le relais répond 401 alors que la configuration est bonne.
+    jeton = JUGE_JETON if (url and JUGE_BASE_URL and url == JUGE_BASE_URL) else None
     if "test" in (backend, bj):                       # mode test : notes scriptées
-        return ClientLLM(bj, mj, url, 0.2, MAX_TOKENS_JUGE, sans_reflexion)
+        return ClientLLM(bj, mj, url, 0.2, MAX_TOKENS_JUGE, sans_reflexion, cle=jeton)
     if not mj:
         raise JugeNonIndependant(
             "Aucun modèle de juge : renseignez modele_juge, la variable JUGE_MODELE, "
@@ -123,8 +132,6 @@ def client_juge(backend, modele, base_url, backend_juge=None, modele_juge=None,
         raise JugeNonIndependant(
             f"Juge et agents sont tous deux sur {backend} {modele}. Choisissez un autre "
             "modèle pour le juge, de préférence d'une autre famille.")
-    # Le jeton du relais ne sert que si l'on passe bien par ce relais.
-    jeton = JUGE_JETON if (url and JUGE_BASE_URL and url == JUGE_BASE_URL) else None
     return ClientLLM(bj, mj, url, 0.2, MAX_TOKENS_JUGE, sans_reflexion, cle=jeton)
 
 

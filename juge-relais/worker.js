@@ -26,12 +26,26 @@
  */
 
 const AMONT = "https://api.groq.com/openai/v1/chat/completions";
-const MODELES = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];  // le juge, et rien d'autre
+// Le juge, et rien d'autre. Deux familles : mesurer l'accord entre juges n'a de sens
+// qu'avec un second modèle d'une autre lignée — deux variantes d'une même famille
+// partagent leurs angles morts et s'accordent pour de mauvaises raisons.
+// Les noms changent : Groq retire des modèles tous les deux ou trois mois. La liste
+// autorisée en contient donc plusieurs, de familles différentes ; /modeles dit lesquels
+// existent encore sur ce compte. Les agents tournant sur Qwen, le second juge le plus
+// indépendant est d'une troisième famille — ni OpenAI, ni Qwen.
+const MODELES = [
+  "openai/gpt-oss-120b",         // juge principal
+  "openai/gpt-oss-20b",
+  "minimaxai/minimax-m2.7",      // second juge : troisième famille
+  "qwen/qwen3.8-27b",
+  "meta-models/muse-spark-open",
+  "llama-3.3-70b-versatile",     // sans doute retiré ; laissé au cas où
+];
 const MAX_CARACTERES = 60000;        // une transcription de scène tient largement dedans
-const MAX_SORTIE = 1000;             // le juge répond un petit JSON
+const MAX_SORTIE = 4000;             // large : les petits modeles raisonnent longuement
 const PLAFOND_JOUR = 400000;         // tokens par jour, tous usages confondus
 const UA = "labo-agents-ter/1.0 (projet universitaire)";
-const VERSION = "1.0";
+const VERSION = "1.3";
 
 const json = (objet, statut = 200) =>
   new Response(JSON.stringify(objet), {
@@ -92,6 +106,29 @@ export default {
         modeles: MODELES,
         plafond_jour: env.COMPTEUR ? PLAFOND_JOUR : null,
         reste_aujourdhui: env.COMPTEUR ? await solde(env) : null,
+      });
+    }
+
+    // Quels modèles existent réellement sur ce compte, d'après Groq lui-même.
+    // La documentation et les listes publiques retardent : celle-ci fait foi.
+    if (url.pathname === "/modeles") {
+      if (url.searchParams.get("jeton") !== env.JETON) {
+        return json({ erreur: "Ajoutez ?jeton=... à l'adresse, avec le jeton du relais." }, 401);
+      }
+      const r = await fetch("https://api.groq.com/openai/v1/models", {
+        headers: { Authorization: `Bearer ${env.GROQ_API_KEY}`, "User-Agent": UA },
+      });
+      if (!r.ok) {
+        return json({ code: r.status, erreur: (await r.text()).slice(0, 300) }, r.status);
+      }
+      const amont = ((await r.json()).data || []).map((m) => m.id).sort();
+      return json({
+        version: VERSION,
+        chez_groq: amont,
+        autorises_par_ce_relais: MODELES,
+        // L'intersection : ce qu'on peut réellement demander au juge aujourd'hui.
+        utilisables: MODELES.filter((m) => amont.includes(m)),
+        morts: MODELES.filter((m) => !amont.includes(m)),
       });
     }
 

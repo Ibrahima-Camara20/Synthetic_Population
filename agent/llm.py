@@ -19,6 +19,8 @@ ANTHROPIC_API_KEY). Aucune bibliothèque externe n'est nécessaire.
 import json
 import os
 import re
+import sys
+import time
 import urllib.request
 
 
@@ -31,24 +33,72 @@ class ErreurLLM(RuntimeError):
 # correction que dans voix.py.
 UA = "labo-agents-ter/1.0 (projet universitaire)"
 
+# Les offres gratuites limitent le débit (Groq : 8 000 jetons par minute). Une suite d'appels
+# lancés l'un derrière l'autre épuise le quota en deux requêtes et toutes les suivantes
+# échouent en 429. On attend le délai annoncé par le serveur plutôt que d'abandonner.
+MAX_REESSAIS = 6
 
-def _post(url, entetes, corps, delai=600):
+# Un modèle à raisonnement part parfois en boucle et consomme tout son budget avant d'écrire
+# sa réponse : le serveur renvoie alors un contenu vide, avec finish_reason « length ». Ce
+# n'est pas déterministe — la même scène passe au coup suivant. On réessaie plutôt que
+# d'agrandir le budget, qui ne corrige rien et coûte à chaque appel.
+MAX_VIDES = 3
+
+
+def _message_vide(raison, budget):
+    if raison == "length":
+        return (f"réponse vide après {MAX_VIDES} reprises : le modèle épuise ses {budget} "
+                "jetons en réflexion avant d'écrire. Augmentez JUGE_MAX_TOKENS, ou prenez "
+                "un modèle qui raisonne moins.")
+    return f"réponse vide après {MAX_VIDES} reprises (finish_reason={raison})."
+
+
+def _attente_429(entete, texte, essai):
+    """Combien de temps attendre avant de réessayer, d'après la réponse du serveur."""
+    secondes = None
+    if entete:                                    # en-tête Retry-After, en secondes
+        try:
+            secondes = float(entete)
+        except ValueError:
+            secondes = None
+    if secondes is None:                          # sinon le délai est dans le message
+        m = re.search(r"try again in ([0-9.]+)\s*(ms|s)\b", texte)
+        if m:
+            secondes = float(m.group(1)) / (1000 if m.group(2) == "ms" else 1)
+    if secondes is None:
+        secondes = 5.0
+    # Le délai annoncé suppose qu'on soit seul à consommer le quota. On ajoute une marge
+    # croissante : sans elle, plusieurs appels repartent ensemble et se bloquent de nouveau.
+    return min(90.0, secondes + 3.0 * (essai + 1))
+
+
+def _post(url, entetes, corps, delai=600, reessais=MAX_REESSAIS):
     req = urllib.request.Request(url, data=json.dumps(corps).encode("utf-8"),
                                  headers={"Content-Type": "application/json",
                                           "User-Agent": UA, **entetes})
-    try:
-        with urllib.request.urlopen(req, timeout=delai) as r:
-            return json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        raise ErreurLLM(f"{e.code} {e.reason} : {e.read().decode('utf-8', 'replace')[:500]}")
-    except urllib.error.URLError as e:
-        if isinstance(e.reason, TimeoutError):
+    for essai in range(reessais + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=delai) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            texte = e.read().decode("utf-8", "replace")[:500]
+            if e.code == 429 and essai < reessais:
+                attente = _attente_429(e.headers.get("Retry-After"), texte, essai)
+                print(f"        limite de débit atteinte, reprise dans {attente:.0f} s "
+                      f"(essai {essai + 1}/{reessais})", file=sys.stderr, flush=True)
+                time.sleep(attente)
+                continue
+            raise ErreurLLM(f"{e.code} {e.reason} : {texte}")
+        except urllib.error.URLError as e:
+            if isinstance(e.reason, TimeoutError):
+                raise ErreurLLM(f"le modèle n'a pas répondu en {delai // 60} minutes : "
+                                "essayez --sans-reflexion ou --tours 6")
+            raise ErreurLLM(f"connexion impossible à {url} : {e.reason}")
+        except TimeoutError:
             raise ErreurLLM(f"le modèle n'a pas répondu en {delai // 60} minutes : "
                             "essayez --sans-reflexion ou --tours 6")
-        raise ErreurLLM(f"connexion impossible à {url} : {e.reason}")
-    except TimeoutError:
-        raise ErreurLLM(f"le modèle n'a pas répondu en {delai // 60} minutes : "
-                        "essayez --sans-reflexion ou --tours 6")
+    raise ErreurLLM(f"limite de débit toujours atteinte après {reessais} reprises : "
+                    "espacez les appels (--pause) ou réduisez le lot")
 
 
 class ClientLLM:
@@ -93,14 +143,19 @@ class ClientLLM:
                      "messages": [{"role": "system", "content": systeme}] + messages}
             if self.sans_reflexion and ":11434" in self.base_url:
                 corps["think"] = False           # option d'Ollama, ignorée si non reconnue
-            r = _post(f"{self.base_url}/chat/completions", entetes, corps)
-            contenu = r["choices"][0]["message"].get("content") or ""
-            # Modèles qui « réfléchissent » (Qwen3, DeepSeek-R1…) : on retire la réflexion
-            contenu = re.sub(r"<think>.*?(</think>|$)", "", contenu, flags=re.S).strip()
-            if not contenu:
-                raise ErreurLLM("réponse vide : le modèle a sans doute utilisé toute la limite de "
-                                "longueur pour réfléchir. Relancez avec --max-tokens 1500.")
-            return contenu
+            for essai in range(MAX_VIDES):
+                r = _post(f"{self.base_url}/chat/completions", entetes, corps)
+                choix = r["choices"][0]
+                contenu = choix["message"].get("content") or ""
+                # Modèles qui « réfléchissent » (Qwen3, DeepSeek-R1…) : on retire la réflexion
+                contenu = re.sub(r"<think>.*?(</think>|$)", "", contenu, flags=re.S).strip()
+                if contenu:
+                    return contenu
+                raison = choix.get("finish_reason")
+                if essai + 1 < MAX_VIDES:
+                    print(f"        réponse vide (finish_reason={raison}), reprise "
+                          f"{essai + 1}/{MAX_VIDES - 1}", file=sys.stderr, flush=True)
+            raise ErreurLLM(_message_vide(raison, self.max_tokens))
         if self.backend == "anthropic":
             entetes = {"x-api-key": self.cle, "anthropic-version": "2023-06-01"}
             corps = {"model": self.modele, "temperature": self.temperature,
@@ -112,17 +167,21 @@ class ClientLLM:
                      "think": False,              # pas de réflexion : réponse directe
                      "options": {"temperature": self.temperature, "num_predict": self.max_tokens},
                      "messages": [{"role": "system", "content": systeme}] + messages}
-            try:
-                r = _post(f"{self.base_url}/api/chat", {}, corps)
-            except ErreurLLM as e:
-                if "think" in str(e).lower():     # modèle sans mode réflexion : on retire l'option
-                    corps.pop("think")
+            for essai in range(MAX_VIDES):
+                try:
                     r = _post(f"{self.base_url}/api/chat", {}, corps)
-                else:
-                    raise
-            contenu = re.sub(r"<think>.*?(</think>|$)", "", r["message"].get("content") or "",
-                             flags=re.S).strip()
-            if not contenu:
-                raise ErreurLLM("réponse vide du modèle : relancez avec --max-tokens 1500")
-            return contenu
+                except ErreurLLM as e:
+                    if "think" in str(e).lower():  # modèle sans mode réflexion : on retire l'option
+                        corps.pop("think", None)
+                        r = _post(f"{self.base_url}/api/chat", {}, corps)
+                    else:
+                        raise
+                contenu = re.sub(r"<think>.*?(</think>|$)", "", r["message"].get("content") or "",
+                                 flags=re.S).strip()
+                if contenu:
+                    return contenu
+                if essai + 1 < MAX_VIDES:
+                    print(f"        réponse vide, reprise {essai + 1}/{MAX_VIDES - 1}",
+                          file=sys.stderr, flush=True)
+            raise ErreurLLM(_message_vide(r.get("done_reason"), self.max_tokens))
         raise ErreurLLM("le backend 'test' est géré par le moteur de scène")
